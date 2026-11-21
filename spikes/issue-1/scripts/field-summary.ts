@@ -1,13 +1,18 @@
 // Summarises a field-test log (issue #2) as Markdown that can be pasted into
 // docs/findings/field-test-2026-11.md.
 //
-// Usage: node scripts/field-summary.ts <log-file>
+// Usage: node scripts/field-summary.ts <log-file> [--canimcp <path-to-canimcp-checkout>]
+//
+// With --canimcp, the list of clientInfo names also shows how each name
+// matches canimcp's client records (scripts/canimcp-match.ts), and lists the
+// names that need an alias.
 //
 // The log file is `wrangler dev` output saved with `tee`; see
 // docs/findings/field-test-runbook.md. The script keeps only the field-log
 // lines (src/field-log.ts) and ignores everything else in the file.
 import type { ProbeRecord } from "../src/probe.ts";
 import { FIELD_LOG_MARKER } from "../src/field-log.ts";
+import { loadCanimcpClients, matchClient, type CanimcpClient } from "./canimcp-match.ts";
 
 /** One field-log line. The record fields come from ProbeRecord so the two cannot drift apart. */
 export type FieldEntry = Pick<ProbeRecord, "headers" | "declared" | "classification" | "reply"> & {
@@ -299,7 +304,9 @@ const SUMMARY_COLUMNS: readonly (readonly [string, keyof ClientFacts])[] = [
 ];
 
 /** Markdown for the findings document: a summary table, then one section per sequence. */
-export function renderMarkdown(sequences: readonly Sequence[]): string {
+export type CanimcpData = { clients: readonly CanimcpClient[]; source: string };
+
+export function renderMarkdown(sequences: readonly Sequence[], canimcp?: CanimcpData): string {
   if (sequences.length === 0) {
     return "No field-log lines were found in the file.\n";
   }
@@ -359,7 +366,27 @@ export function renderMarkdown(sequences: readonly Sequence[]): string {
 
   const names = unique(facts.map((fact) => (fact.name === ABSENT ? null : fact.name)));
   lines.push("", "## clientInfo names seen", "");
-  lines.push(...(names.length === 0 ? [ABSENT] : names.map((name) => `- ${name}`)));
+  if (canimcp === undefined || names.length === 0) {
+    lines.push(...(names.length === 0 ? [ABSENT] : names.map((name) => `- ${name}`)));
+    return `${lines.join("\n")}\n`;
+  }
+  lines.push(`Compared against ${canimcp.source} (${canimcp.clients.length} clients).`, "");
+  lines.push(row(["clientInfo name", "canimcp id", "Matched by"]), row(["---", "---", "---"]));
+  const matches = names.map((name) => ({ name, match: matchClient(name, canimcp.clients) }));
+  for (const { name, match } of matches) {
+    lines.push(row([name, match?.id ?? ABSENT, match?.via ?? "no match"]));
+  }
+  // canimcp itself accepts a slug-only match, but the issue asks for every
+  // name that does not match a clientInfo_name or id exactly.
+  const needAlias = matches.filter(({ match }) => match === null || match.via === "slug");
+  lines.push("", "## Names that need an alias", "");
+  lines.push(
+    ...(needAlias.length === 0
+      ? ["None. Every name matched a canimcp clientInfo_name or id exactly."]
+      : needAlias.map(({ name, match }) =>
+          match === null ? `- ${name} (no match)` : `- ${name} (matches ${match.id} only by slug)`,
+        )),
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -377,16 +404,27 @@ function cell(value: string): string {
 }
 
 async function main(argv: readonly string[]): Promise<number> {
-  const [path] = argv;
+  // parseArgs: https://nodejs.org/api/util.html#utilparseargsconfig
+  const { parseArgs } = await import("node:util");
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    options: { canimcp: { type: "string" } },
+    allowPositionals: true,
+  });
+  const [path] = positionals;
   if (path === undefined) {
-    console.error("Usage: node scripts/field-summary.ts <log-file>");
+    console.error(
+      "Usage: node scripts/field-summary.ts <log-file> [--canimcp <path-to-canimcp-checkout>]",
+    );
     return 2;
   }
+  const canimcp =
+    values.canimcp === undefined ? undefined : await loadCanimcpClients(values.canimcp);
   // Loaded here, not at the top, so the pure functions above can also be
   // imported by the Vitest tests that run inside workerd.
   const { readFileSync } = await import("node:fs");
   const sequences = groupSequences(parseFieldLog(readFileSync(path, "utf8")));
-  process.stdout.write(renderMarkdown(sequences));
+  process.stdout.write(renderMarkdown(sequences, canimcp));
   return 0;
 }
 

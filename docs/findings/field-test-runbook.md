@@ -80,7 +80,7 @@ Create `.cursor/mcp.json` in a throwaway project folder (the page names this as 
 - Open the throwaway folder in Cursor, then ask the agent chat to call the `spike_echo` tool. The page does not describe the chat flow, so follow Cursor's own prompts.
 - Not verified: how to get an older Cursor version for the two-version run.
 
-### MCP Inspector (browser-based)
+### MCP Inspector 2.x (protocol-era runs, not the browser client)
 
 Sources: <https://modelcontextprotocol.io/docs/tools/inspector>, <https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/web.md>, <https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/configuration.md>, <https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/protocol-eras.md>, <https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/security.md>, all read 2026-11-21. The npm registry listed `@modelcontextprotocol/inspector` 2.16.0 as `latest` and 1.0.6 as `v1-latest` on the same day.
 
@@ -92,11 +92,26 @@ The command prints a URL that carries a per-launch token. Open that exact URL, n
 
 Three things to know before you rely on this client for the browser findings:
 
-1. **The current Inspector docs describe no "direct" and "proxy" connection modes.** They say the web client is a browser app with a small Node server behind it, and that this server owns the MCP connections and issues the upstream requests, not the browser. If that holds for the version you run, the browser never sends a request to the probe, so the probe sees no browser `Origin` and no `OPTIONS` preflight. That outcome is itself a finding: write "absent" and say the Inspector's backend made the request. The "only direct mode makes the browser send `Origin`" behaviour is not in these docs, and I could not verify it. If the version you run shows a connection-type control in its UI, run once per setting and record which one you used. If you need real browser traffic, use a different browser-based client and say which.
+1. **Inspector 2.x is not the browser-based client for this test.** The 2.x docs say a small Node server behind the web page owns the MCP connections and issues the upstream requests, so the probe sees a Node request, not a browser one: no browser `Origin` and no `OPTIONS` preflight. Use it for the protocol-era runs below, and record its row as a Node client. The browser-based run uses Inspector 1.x in Direct mode, described in the next section.
 2. **The default protocol era is `legacy`.** The Inspector sends a plain `initialize` and never probes `server/discover` unless you ask. The era setting is in **Server Settings** (`legacy`, `auto`, `modern`) and as `--protocol-era <legacy|auto|modern>` on the command line (ad-hoc targets only, on the web client). To see the modern and fallback behaviour, make a second run with `--protocol-era auto`, and a third with `--protocol-era modern`. Each is a separate log file. According to the page, `auto` tries `server/discover` first and falls back to `initialize`, and `modern` pins `2026-07-28` with no fallback.
 3. **Pin the version for the two-version run.** `npx @modelcontextprotocol/inspector@<version> ...` runs a named release (standard `npx` behaviour; the versions above come from the registry). The two published lines are 1.x and 2.x, which may behave differently.
 
 Optional, and not a browser client: the same package has a CLI mode that repeats a run without clicking, for example `npx @modelcontextprotocol/inspector --cli --server-url http://localhost:8787/mcp --transport http --method tools/call --tool-name spike_echo`. Do not count it as the browser-based client.
+
+### MCP Inspector 1.x in Direct mode (the browser-based client)
+
+Sources: the README in `@modelcontextprotocol/inspector@1.0.6`, and the web UI bundle in `@modelcontextprotocol/inspector-client@1.0.6` (`dist/assets/index-CMQjLqo6.js`), both read from the npm tarballs on 2026-11-21. The bundle defines `CONNECTION_TYPES = ["direct", "proxy"]`, and the UI has a **Connection Type** selector with the options **Via Proxy** (the default) and **Direct**. In Direct mode the page's own `fetch` calls the server, so the browser sends `Origin` and, because the request carries `Content-Type: application/json` and MCP headers, an `OPTIONS` preflight first.
+
+```sh
+npx @modelcontextprotocol/inspector@1.0.6
+```
+
+1. Open the URL the command prints. It carries an `MCP_PROXY_AUTH_TOKEN` query parameter, so open that exact URL (README, "Authentication").
+2. Set **Transport Type** to **Streamable HTTP**, the URL to `http://localhost:8787/mcp`, and **Connection Type** to **Direct**. Then connect.
+3. Expect the connection to fail. The probe answers `OPTIONS` with 405 and no CORS headers (ADR-0001, section on CORS), so the browser blocks the real request after the preflight. That is fine: the field log still records the preflight with its `Origin`, which is what the issue asks for. Write down the error the Inspector shows.
+4. Repeat once with **Connection Type** set to **Via Proxy**, in its own log file, so the findings can show the two side by side. In this mode the Inspector's Node proxy (port 6277 by default) makes the request, and the connection should succeed.
+
+Not verified: the exact `Origin` value. It should be the page's own origin, `http://localhost:6274` by default (README: the UI runs on port 6274), but record what the log shows, not this guess.
 
 ### `mcp-remote` in front of a stdio-only client
 
@@ -142,6 +157,18 @@ From `spikes/issue-1`:
 ```sh
 node scripts/field-summary.ts .tmp/field-claude-code-<version>.log
 ```
+
+To also compare each `clientInfo` name with canimcp's client list, clone canimcp and pass the checkout with `--canimcp`:
+
+```sh
+git clone --depth 1 https://github.com/blues/canimcp.git ../../../canimcp
+```
+
+```sh
+node scripts/field-summary.ts .tmp/field-claude-code-<version>.log --canimcp ../../../canimcp
+```
+
+The script reads `id` and `clientInfo_name` from every `data/clients/*.yaml` file and matches each name the way canimcp's own conformance import does: exact `clientInfo_name`, then `id`, then the slugified name (`scripts/canimcp-match.ts` cites the canimcp source). It prints the canimcp commit it compared against, a table of how each name matched, and a "Names that need an alias" list. A name that matches only by slug is in that list, because the issue asks for every name that does not match a `clientInfo_name` or `id` exactly.
 
 `node` runs the `.ts` file directly, so there is no build step (Node v26.13.1 was used for the spike). The script prints Markdown: a summary table with one row per client sequence and every per-client fact, one request-by-request table per sequence with timestamps to the second, and the list of `clientInfo` names seen. Paste those into `field-test-2026-11.md`. To pipe a run straight into a file, redirect it: `node scripts/field-summary.ts .tmp/<log> > .tmp/<log>.md`.
 
