@@ -1,4 +1,5 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { fieldLogLine, isFieldLogEnabled } from "./field-log.ts";
 import { probeFetch } from "./probe.ts";
 import { createSpikeServerFactory } from "./server.ts";
 import { insertRecord } from "./store.ts";
@@ -20,11 +21,19 @@ export default {
     // paths exist so the CPU runs can compare "with" and "without" D1.
     if (pathname === "/mcp" || pathname === "/mcp-d1") {
       const writeToD1 = pathname === "/mcp-d1";
+      // Field-log mode (issue #2) is local only: it is switched on by
+      // `wrangler dev --local --var FIELD_LOG:1` and is not in wrangler.jsonc,
+      // so a deploy cannot have it on. It covers /mcp only.
+      const fieldLog = pathname === "/mcp" && isFieldLogEnabled(env);
+      // Taken on arrival, so the order of a client's requests is the order the
+      // Worker received them, not the order their replies finished.
+      const receivedAt = new Date().toISOString();
       return probeFetch(request, {
         handler,
         waitUntil: (promise) => ctx.waitUntil(promise),
         mintSessionId: () => crypto.randomUUID(),
         onRecord: async (record) => {
+          if (fieldLog) console.log(fieldLogLine(record, { receivedAt, path: pathname }));
           if (!writeToD1) return;
           const meta = await insertRecord(env.DB, record, new Date().toISOString());
           console.log(JSON.stringify({ d1RowsWritten: meta.rows_written }));

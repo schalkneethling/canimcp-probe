@@ -34,6 +34,10 @@ npm run d1:migrate:local      # creates the local D1 table used by wrangler dev
 
 Do not run `npm run compat:matrix` while `npm run dev` is running. Both write to `.wrangler/tmp`, and one can delete the other's build output.
 
+## Field test (issue #2)
+
+Field-log mode writes one JSON line per `/mcp` request when the Worker is started with `npx wrangler dev --local --var FIELD_LOG:1`, and `node scripts/field-summary.ts <log-file>` turns the saved output into Markdown. The steps are in [`docs/findings/field-test-runbook.md`](../../docs/findings/field-test-runbook.md).
+
 ## Owner-run helpers
 
 | Step in the ADR                                                | Command                                                                                                                                                                                             |

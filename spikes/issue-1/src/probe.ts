@@ -53,6 +53,9 @@ export type ProbeRecord = {
     sessionId: string | null;
     origin: string | null;
     accept: string | null;
+    /** Captured for the field log (issue #2); the SDK and the other tests do not use it. */
+    userAgent: string | null;
+    contentType: string | null;
   };
   /** Fields lifted from the parsed body. They are references into the object handed to the SDK. */
   declared: {
@@ -188,6 +191,8 @@ function headerFields(request: Request): ProbeRecord["headers"] {
     sessionId: get("mcp-session-id"),
     origin: get("origin"),
     accept: get("accept"),
+    userAgent: get("user-agent"),
+    contentType: get("content-type"),
   };
 }
 
