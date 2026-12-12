@@ -2,11 +2,15 @@
 
 Issue: schalkneethling/canimcp-probe#2. The issue names this file `field-test-2026-10.md`, but the runs happen in December 2026, so the file carries that date.
 
-**Status: in progress.** Claude Code 2.1.333, Cursor 3.34.14, MCP Inspector 1.0.6 (Direct and Via Proxy) and `mcp-remote` 0.18.3 in front of Cursor have been run. Every cell that still reads `TODO (owner run)` waits for a client the owner has not run yet, following [`field-test-runbook.md`](field-test-runbook.md).
+**Status: complete.** The owner ran every client on 2026-12-12, following [`field-test-runbook.md`](field-test-runbook.md).
 
 ## Summary
 
-TODO (owner run)
+Released clients split cleanly by protocol era, and none of them switched eras against the probe. Claude Code 2.1.333 is modern only: it sent `2026-07-28` in every request's `_meta`, called `server/discover` first, and never sent `initialize` or a session id. Cursor 3.34.14 and MCP Inspector 1.0.6 and 1.0.9 are legacy only: they sent `initialize` with `2025-11-25` and never tried `server/discover`. So modern traffic is not untested in the wild, and no fallback sequence was seen.
+
+Identity is less reliable than the per-client facts. `claude-code` and `cursor-vscode` match canimcp's records exactly, but `inspector-client` matches nothing, and `mcp-remote` 0.18.3 renames the client it forwards (`cursor-vscode (via mcp-remote 0.18.3)`) and adds a connectivity check of its own (`mcp-remote-fallback-test`). Cursor's `clientInfo.version` stays at `1.0.0` whatever the app version, so only its `User-Agent` can tell two releases apart.
+
+Browser traffic is nearly absent. The only released client found that calls a server from the browser itself is MCP Inspector v1 in Direct mode, which is deprecated. It sent an `OPTIONS` preflight with `Origin: http://localhost:6274`, and the probe's 405 stopped it there, so the probe must answer CORS preflight before any browser client can connect.
 
 ## Method
 
@@ -19,6 +23,7 @@ Each client ran against the scratch Worker from spike #1 on the owner's machine,
 | MCP Inspector, Direct mode | 1.0.6 | browser-based (Chrome) | 2026-12-12 | `.tmp/field-inspector-1.0.6.log` |
 | MCP Inspector, Via Proxy mode | 1.0.6 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.6-proxy.log` |
 | `mcp-remote` in front of Cursor | 0.18.3, Cursor 3.34.14 | stdio-to-HTTP proxy | 2026-12-12 | `.tmp/field-mcp-remote-0.18.3-cursor.log` |
+| MCP Inspector, Via Proxy mode | 1.0.9 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.9-proxy.log` |
 
 The Claude Code log also holds one `OPTIONS` request from `curl/8.7.1`, which was the runbook's sanity check, not a client. It is left out of every table here.
 
@@ -32,6 +37,8 @@ One row per client and version. Write `absent` for a value the client did not se
 | Cursor 3.34.14 | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"cursor-vscode","version":"1.0.0"}` | `{"elicitation":{"form":{}},"roots":{"listChanged":false},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
 | MCP Inspector 1.0.6, Direct mode | absent | absent | absent | absent | no | no | absent (no session id was minted) | no | no | `*/*` (neither) | `http://localhost:6274` | yes | no | absent (only `OPTIONS` arrived) | no |
 | MCP Inspector 1.0.6, Via Proxy mode | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"inspector-client","version":"1.0.6"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
+| MCP Inspector 1.0.9, Via Proxy mode | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"inspector-client","version":"1.0.9"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
+| Cursor 3.34.14 through `mcp-remote` 0.18.3 | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"cursor-vscode (via mcp-remote 0.18.3)","version":"1.0.0"}` | `{"elicitation":{"form":{}},"roots":{"listChanged":false},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
 
 ## Version 2026-07-28 and server/discover
 
@@ -63,7 +70,7 @@ No client tested so far fell back or sent an unsupported revision, so no fallbac
 
 Cursor tried to open a GET stream straight after `notifications/initialized`. The SDK answered 405, and Cursor carried on without it. It sent no `DELETE` before the log ended, so the session was still open when the run stopped.
 
-TODO (owner run): a client that falls back, if any tested client does.
+No tested client fell back, so the 60-second correlation window remains unchecked against real traffic.
 
 ## Origin and OPTIONS
 
@@ -108,7 +115,7 @@ No tested client sent an SDK default name. The nearest case is `mcp-remote`'s ow
 
 ### The same client at two versions
 
-TODO (owner run)
+MCP Inspector 1.0.6 and 1.0.9, both Via Proxy, sent the same request sequence (`initialize`, `notifications/initialized`, a GET stream answered 405, `tools/list`, `tools/call`), the same protocol version `2025-11-25`, the same capabilities and the same `User-Agent`, `node-fetch`. Only `clientInfo.version` differed: `1.0.6` against `1.0.9`. So for these two releases, canimcp would record the same shape twice under two versions.
 
 ## Dual-era blind spot
 
@@ -155,5 +162,7 @@ Each entry is noted as run once.
 | Point Cursor at `mcp-remote` | the `probe` entry in the throwaway folder's `.cursor/mcp.json` replaced with `probe-via-mcp-remote`, command `npx`, args `["mcp-remote@0.18.3", "http://localhost:8787/mcp", "--allow-http", "--transport", "http-only"]` | once |
 | Call the tool through `mcp-remote` | Cursor restarted, then its agent asked to call `spike_echo` | twice: once, then again after the owner closed and reopened Cursor |
 | Summarise | `node scripts/field-summary.ts .tmp/field-mcp-remote-0.18.3-cursor.log --canimcp <canimcp checkout>` | once |
+| Start the Worker for Inspector 1.0.9 | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-1.0.9-proxy.log` | once |
+| Start Inspector 1.0.9 and call the tool | `npx @modelcontextprotocol/inspector@1.0.9`, then Streamable HTTP, URL `http://localhost:8787/mcp`, Connection Type Via Proxy, Connect, and `spike_echo` from the Tools tab | once |
+| Summarise | `node scripts/field-summary.ts .tmp/field-inspector-1.0.9-proxy.log --canimcp <canimcp checkout>` | once |
 
-TODO (owner run): the same client at two versions (MCP Inspector 1.0.9).
