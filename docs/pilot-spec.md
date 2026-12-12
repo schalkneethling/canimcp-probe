@@ -95,7 +95,7 @@ The `tasks` extension produces nothing, by the restraint above. None of these ce
 
 A single observation can move a cell from `unknown` to a reported state, shown with a distinct label. Promotion to a canonical `yes` needs the corroboration above. Brandon suggested that two client versions could also count. The recommendation here is narrower: two versions corroborate only when they come from two distinct reporter labels, because one person running two versions is still one source. Otherwise a maintainer reviews.
 
-The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell the shape implies. Across shapes it cannot: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
+The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell that follows from the shape's own fields: its era and its declared capabilities. A cell that follows from a method, such as `tools.list` from a `tools/list` call, needs more, because two labels can send the same shape while only one of them calls `tools/list`. So each method in a shape carries its own `reporters` count, and a method-derived cell is corroborated by that count, not the shape's. `transport.streamable_http` needs neither, because every encounter begins with a POST. Across shapes the report cannot prove two labels: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more, counted per method for a method-derived cell. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
 
 ### What a reporter label is
 
@@ -567,7 +567,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "methods": {
       "type": "object",
-      "description": "How many requests carried each JSON-RPC method. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name.",
+      "description": "For each JSON-RPC method, how many requests carried it and how many distinct reporter labels sent it. The per-method reporters count is what corroborates a feature derived from a method, because two labels that send the same shape need not call the same methods. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name.",
       "propertyNames": {
         "enum": [
           "initialize",
@@ -597,8 +597,21 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
         ]
       },
       "additionalProperties": {
-        "type": "integer",
-        "minimum": 1
+        "type": "object",
+        "required": [
+          "requests",
+          "reporters"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reporters": {
+            "$ref": "#/definitions/count"
+          }
+        }
       }
     },
     "shape": {

@@ -42,9 +42,18 @@
         }
       },
       "methods": {
-        "server/discover": 2,
-        "tools/list": 2,
-        "tools/call": 1
+        "server/discover": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -106,10 +115,22 @@
         }
       },
       "methods": {
-        "initialize": 1,
-        "notifications/initialized": 1,
-        "tools/list": 1,
-        "tools/call": 1
+        "initialize": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -175,10 +196,22 @@
         }
       },
       "methods": {
-        "initialize": 2,
-        "notifications/initialized": 2,
-        "tools/list": 2,
-        "tools/call": 2
+        "initialize": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 2,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -247,10 +280,22 @@
         }
       },
       "methods": {
-        "initialize": 1,
-        "notifications/initialized": 1,
-        "tools/list": 1,
-        "tools/call": 1
+        "initialize": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -319,10 +364,22 @@
         }
       },
       "methods": {
-        "initialize": 1,
-        "notifications/initialized": 1,
-        "tools/list": 1,
-        "tools/call": 1
+        "initialize": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -415,10 +472,22 @@
         }
       },
       "methods": {
-        "initialize": 1,
-        "notifications/initialized": 1,
-        "tools/list": 1,
-        "tools/call": 1
+        "initialize": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -511,9 +580,18 @@
         }
       },
       "methods": {
-        "server/discover": 1,
-        "tools/list": 2,
-        "tools/call": 1
+        "server/discover": {
+          "requests": 1,
+          "reporters": 0
+        },
+        "tools/list": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "tools/call": {
+          "requests": 1,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {
@@ -557,8 +635,14 @@
       "era": "legacy",
       "capabilities": {},
       "methods": {
-        "initialize": 2,
-        "notifications/initialized": 2
+        "initialize": {
+          "requests": 2,
+          "reporters": 0
+        },
+        "notifications/initialized": {
+          "requests": 2,
+          "reporters": 0
+        }
       },
       "transport": {
         "revision_conveyed_by": {

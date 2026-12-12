@@ -12,7 +12,7 @@ type Shape = {
   protocol_revision: string;
   era: string;
   capabilities: Record<string, unknown> | null;
-  methods: Record<string, number>;
+  methods: Record<string, { requests: number; reporters: number }>;
 };
 type Report = {
   report_version: number;
@@ -168,9 +168,18 @@ describe("the schema sketch", () => {
     expect(validate(changed)).toBe(false);
   });
 
+  it("rejects a method count without its own reporters count", () => {
+    const changed = structuredClone(report);
+    (changed.shapes[0]!.methods as Record<string, unknown>)["tools/list"] = 2;
+    expect(validate(changed)).toBe(false);
+  });
+
   it("rejects a method name outside the defined client methods", () => {
     const changed = structuredClone(report);
-    changed.shapes[0]!.methods = { ...changed.shapes[0]!.methods, "private/project": 1 };
+    changed.shapes[0]!.methods = {
+      ...changed.shapes[0]!.methods,
+      "private/project": { requests: 1, reporters: 0 },
+    };
     expect(validate(changed)).toBe(false);
   });
 
