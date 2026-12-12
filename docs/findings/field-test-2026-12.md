@@ -110,9 +110,7 @@ Cursor 3.34.14 and MCP Inspector 1.0.6 (Via Proxy) both sent a legacy `initializ
 
 ### Names the owner agrees may appear in the sample report
 
-The owner agreed on 2026-12-12 that Claude Code and Cursor may be named in the sample report.
-
-TODO (owner run): whether MCP Inspector may be named.
+The owner agreed on 2026-12-12 that Claude Code, Cursor and MCP Inspector may be named in the sample report.
 
 ## Commands run and manual steps
 
