@@ -12,6 +12,8 @@ Identity is less reliable than the per-client facts. `claude-code` and `cursor-v
 
 Browser traffic is nearly absent. The only released client found that calls a server from the browser itself is MCP Inspector v1 in Direct mode, which is deprecated. It sent an `OPTIONS` preflight with `Origin: http://localhost:6274`, and the probe's 405 stopped it there, so the probe must answer CORS preflight before any browser client can connect.
 
+One design gap surfaced as well. The spike logs a request only when its reply finishes, so a modern client's long-lived stream (MCP Inspector 2.19.0 opened one in `auto` mode) never appeared in the log. The real probe must record what a request declares when it arrives.
+
 ## Method
 
 Each client ran against the scratch Worker from spike #1 on the owner's machine, started with `npx wrangler dev --local --var FIELD_LOG:1` from `spikes/issue-1` at commit `abcf5b9`. Every row below comes from `node scripts/field-summary.ts <log> --canimcp <canimcp checkout>` run on that client's log, compared against canimcp at commit `1a5e80c`.
