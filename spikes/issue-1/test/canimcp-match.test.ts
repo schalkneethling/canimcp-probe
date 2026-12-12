@@ -122,12 +122,17 @@ describe("renderMarkdown with canimcp clients", () => {
     expect(markdown).toContain("| fixture-browser-client | absent | no match |");
   });
 
-  it("lists every name that does not match a clientInfo_name or id exactly, as alias-table input", () => {
-    const section = markdown.slice(markdown.indexOf("## Names that need an alias"));
-    expect(section).toContain("- fixture-fallback-client (matches fixture-fallback only by slug)");
-    expect(section).toContain("- fixture-browser-client (no match)");
-    expect(section).not.toContain("- fixture-legacy-client");
-    expect(section).not.toContain("- fixture-modern-client");
+  it("lists only names that match nothing as needing an alias, and slug-only matches apart", () => {
+    const start = markdown.indexOf("## Names that need an alias");
+    const slugStart = markdown.indexOf("## Names matched only by slug");
+    const needAlias = markdown.slice(start, slugStart);
+    expect(needAlias).toContain("- fixture-browser-client (no match)");
+    expect(needAlias).not.toContain("fixture-fallback-client");
+    expect(needAlias).not.toContain("- fixture-legacy-client");
+    expect(needAlias).not.toContain("- fixture-modern-client");
+    expect(markdown.slice(slugStart)).toContain(
+      "- fixture-fallback-client (matches fixture-fallback by slug)",
+    );
   });
 
   it("keeps the plain name list when no canimcp data is given", () => {

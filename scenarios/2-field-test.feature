@@ -22,7 +22,7 @@ Feature: Field test with released MCP clients
   # Test: test/field-log.test.ts > "holds the allow-listed fields and nothing from the body or other headers"
   # and "never holds an Authorization header, a Cookie header or a tool-call argument".
   Scenario: Field-log line content
-    When a client sends a request to /mcp
+    When a client sends a request to /mcp and the probe reads the reply to the end
     Then one JSON line is written with a timestamp, the HTTP method, the path, the capture headers, the declared fields, the classification and the reply
     And the line holds no request body, no tool-call argument, no Authorization header and no Cookie header
 

@@ -90,15 +90,40 @@ function isFieldEntry(value: unknown): value is FieldEntry {
     typeof entry["timestamp"] === "string" &&
     !Number.isNaN(Date.parse(entry["timestamp"])) &&
     typeof entry["method"] === "string" &&
-    isObject(entry["headers"]) &&
-    isObject(entry["declared"]) &&
+    hasNullableStrings(entry["headers"], [
+      "protocolVersion",
+      "sessionId",
+      "origin",
+      "accept",
+      "userAgent",
+    ]) &&
+    hasNullableStrings(entry["declared"], [
+      "method",
+      "envelopeProtocolVersion",
+      "initializeProtocolVersion",
+    ]) &&
     isObject(entry["classification"]) &&
-    isObject(entry["reply"])
+    typeof entry["classification"]["kind"] === "string" &&
+    isObject(entry["reply"]) &&
+    typeof entry["reply"]["status"] === "number" &&
+    hasNullableStrings(entry["reply"], ["mintedSessionId"]) &&
+    (entry["reply"]["errorCode"] === null || typeof entry["reply"]["errorCode"] === "number")
   );
 }
 
-function isObject(value: unknown): boolean {
+function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+/**
+ * True when `value` is an object and each named field is a string or null.
+ * The renderer reads these fields directly, so a line that lacks one would
+ * otherwise crash the whole report instead of being skipped.
+ */
+function hasNullableStrings(value: unknown, keys: readonly string[]): boolean {
+  return (
+    isObject(value) && keys.every((key) => value[key] === null || typeof value[key] === "string")
+  );
 }
 
 type OpenSequence = Sequence & {
@@ -143,13 +168,20 @@ export function groupSequences(entries: readonly FieldEntry[]): Sequence[] {
     const sessionId = entry.headers.sessionId;
     const entryKey = clientKeyOf(entry);
     let sequence = sessionId === null ? undefined : bySession.get(sessionId);
-    sequence ??= [...sequences]
-      .reverse()
-      .find(
+    // The most recently active eligible sequence, not the most recently
+    // created one: a request that joined an older sequence by session id
+    // makes that sequence the most recent again.
+    sequence ??= sequences
+      .filter(
         (candidate) =>
           candidate.userAgent === entry.headers.userAgent &&
           time - candidate.lastTime <= SEQUENCE_GAP_MS &&
           (entryKey === null || candidate.clientKey === null || candidate.clientKey === entryKey),
+      )
+      .reduce<OpenSequence | undefined>(
+        (latest, candidate) =>
+          latest === undefined || candidate.lastTime >= latest.lastTime ? candidate : latest,
+        undefined,
       );
     if (sequence === undefined) {
       sequence = {
@@ -225,8 +257,12 @@ export function factsOf(sequence: Sequence): ClientFacts {
     (entry) => entry.headers.sessionId !== null && minted.includes(entry.headers.sessionId),
   );
 
-  const acceptSource = posts.length > 0 ? posts : entries;
+  // A CORS preflight carries the browser's own Accept header, not the
+  // client's, so it never stands in for the client's preference.
+  const nonPreflight = entries.filter((entry) => entry.method !== "OPTIONS");
+  const acceptSource = posts.length > 0 ? posts : nonPreflight;
   const accepts = unique(acceptSource.map((entry) => entry.headers.accept));
+  const onlyPreflight = entries.length > 0 && nonPreflight.length === 0;
 
   const eras = unique(
     entries.flatMap(({ classification }) => {
@@ -256,17 +292,32 @@ export function factsOf(sequence: Sequence): ClientFacts {
           : methodsSent.includes("server/discover")
             ? "no (called later)"
             : "no",
-    getStream: yesNo(entries.some((entry) => entry.method === "GET")),
+    getStream: getStreamOf(entries),
     sessionIdEchoed: minted.length === 0 ? `${ABSENT} (no session id was minted)` : yesNo(echoed),
     initializedSent: yesNo(methodsSent.includes("notifications/initialized")),
     deleteSent: yesNo(entries.some((entry) => entry.method === "DELETE")),
-    accept: accepts.map((value) => `${value} (${acceptPreference(value)})`).join("; ") || ABSENT,
+    accept: onlyPreflight
+      ? `${ABSENT} (only OPTIONS arrived)`
+      : accepts.map((value) => `${value} (${acceptPreference(value)})`).join("; ") || ABSENT,
     origin: unique(entries.map((entry) => entry.headers.origin)).join(", ") || ABSENT,
     optionsFirst: firstOptions === 0 ? "yes" : firstOptions > 0 ? "no (OPTIONS came later)" : "no",
     sent20260728: yesNo(versions.includes(MODERN_VERSION)),
     erasSeen: eras.join(", ") || ABSENT,
     fellBack: yesNo(fellBack(entries)),
   };
+}
+
+/**
+ * "yes" only when the probe answered a GET with a 2xx status, so a stream was
+ * actually opened. A GET the probe rejected is reported as an attempt with its
+ * status, because the client asked for a stream but did not get one.
+ */
+function getStreamOf(entries: readonly FieldEntry[]): string {
+  const gets = entries.filter((entry) => entry.method === "GET");
+  if (gets.length === 0) return "no";
+  if (gets.some((entry) => entry.reply.status >= 200 && entry.reply.status < 300)) return "yes";
+  const statuses = unique(gets.map((entry) => String(entry.reply.status)));
+  return `attempted, not opened (answered ${statuses.join(", ")})`;
 }
 
 /** True when a request the probe saw as modern or rejected is followed by a legacy initialize. */
@@ -394,17 +445,22 @@ export function renderMarkdown(sequences: readonly Sequence[], canimcp?: Canimcp
   for (const { name, match } of matches) {
     lines.push(row([name, match?.id ?? ABSENT, match?.via ?? "no match"]));
   }
-  // canimcp itself accepts a slug-only match, but the issue asks for every
-  // name that does not match a clientInfo_name or id exactly.
-  const needAlias = matches.filter(({ match }) => match === null || match.via === "slug");
+  // The issue asks for names that match neither a clientInfo_name nor a slug,
+  // and canimcp's ingest accepts a slug match, so only unmatched names need an
+  // alias. Slug-only matches are listed apart: they resolve today, but an
+  // exact clientInfo_name would make the match explicit.
+  const needAlias = matches.filter(({ match }) => match === null);
+  const slugOnly = matches.filter(({ match }) => match?.via === "slug");
   lines.push("", "## Names that need an alias", "");
   lines.push(
     ...(needAlias.length === 0
-      ? ["None. Every name matched a canimcp clientInfo_name or id exactly."]
-      : needAlias.map(({ name, match }) =>
-          match === null ? `- ${name} (no match)` : `- ${name} (matches ${match.id} only by slug)`,
-        )),
+      ? ["None. Every name matched a canimcp record."]
+      : needAlias.map(({ name }) => `- ${name} (no match)`)),
   );
+  if (slugOnly.length > 0) {
+    lines.push("", "## Names matched only by slug (an exact alias is optional)", "");
+    lines.push(...slugOnly.map(({ name, match }) => `- ${name} (matches ${match!.id} by slug)`));
+  }
   return `${lines.join("\n")}\n`;
 }
 

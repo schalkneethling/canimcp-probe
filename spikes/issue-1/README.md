@@ -36,7 +36,7 @@ Do not run `npm run compat:matrix` while `npm run dev` is running. Both write to
 
 ## Field test (issue #2)
 
-Field-log mode writes one JSON line per `/mcp` request when the Worker is started with `npx wrangler dev --local --var FIELD_LOG:1`, and `node scripts/field-summary.ts <log-file>` turns the saved output into Markdown. The steps are in [`docs/findings/field-test-runbook.md`](../../docs/findings/field-test-runbook.md).
+Field-log mode writes one JSON line per `/mcp` request whose reply finishes (a request whose reply stays open as a stream gets none) when the Worker is started with `npx wrangler dev --local --var FIELD_LOG:1`, and `node scripts/field-summary.ts <log-file>` turns the saved output into Markdown. The steps are in [`docs/findings/field-test-runbook.md`](../../docs/findings/field-test-runbook.md).
 
 ## Owner-run helpers
 

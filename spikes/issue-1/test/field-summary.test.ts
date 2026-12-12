@@ -41,6 +41,27 @@ describe("parseFieldLog", () => {
     }
   });
 
+  it("skips a marked line whose sections are empty objects, and still renders the next valid line", () => {
+    const empty = JSON.stringify({
+      fieldLog: 1,
+      timestamp: "2026-11-21T10:00:00.000Z",
+      method: "POST",
+      path: "/mcp",
+      headers: {},
+      declared: {},
+      classification: {},
+      reply: {},
+    });
+    const valid = entryLine({
+      timestamp: "2026-11-21T10:00:01.000Z",
+      userAgent: "u/1",
+      name: "ok",
+    });
+    const entries = parseFieldLog([empty, valid].join("\n"));
+    expect(entries).toHaveLength(1);
+    expect(renderMarkdown(groupSequences(entries))).toContain("- ok");
+  });
+
   it("skips a marked line that is not valid JSON", () => {
     expect(parseFieldLog(`${FIELD_LOG_MARKER}"timestamp":`)).toEqual([]);
   });
@@ -91,6 +112,33 @@ describe("groupSequences", () => {
     expect(groupSequences(parseFieldLog(lines))).toHaveLength(1);
   });
 
+  it("joins a session-less request to the most recently active sequence, not the most recently created", () => {
+    const lines = [
+      entryLine({
+        timestamp: "2026-11-21T10:00:00.000Z",
+        userAgent: "u/1",
+        name: "a",
+        mint: "s-a",
+      }),
+      entryLine({
+        timestamp: "2026-11-21T10:00:01.000Z",
+        userAgent: "u/1",
+        name: "b",
+        mint: "s-b",
+      }),
+      entryLine({ timestamp: "2026-11-21T10:00:02.000Z", userAgent: "u/1", sessionId: "s-a" }),
+      entryLine({ timestamp: "2026-11-21T10:00:03.000Z", userAgent: "u/1", method: "GET" }),
+    ].join("\n");
+    const sizes = groupSequences(parseFieldLog(lines)).map((sequence) => [
+      factsOf(sequence).name,
+      sequence.entries.length,
+    ]);
+    expect(sizes).toEqual([
+      ["a", 3],
+      ["b", 1],
+    ]);
+  });
+
   it("starts a new sequence after a gap of more than five minutes", () => {
     const lines = [
       entryLine({ timestamp: "2026-11-21T10:00:00.000Z", userAgent: "same/1", name: "c" }),
@@ -128,7 +176,7 @@ describe("factsOf", () => {
       clientInfo: '{"name":"fixture-legacy-client","version":"1.0.0"}',
       capabilities: '{"roots":{"listChanged":true},"sampling":{}}',
       discoverFirst: "no",
-      getStream: "yes",
+      getStream: "attempted, not opened (answered 405)",
       sessionIdEchoed: "yes",
       initializedSent: "yes",
       deleteSent: "yes",
@@ -178,7 +226,7 @@ describe("factsOf", () => {
     expect(facts).toMatchObject({
       origin: "https://fixture-browser-client.example.test",
       optionsFirst: "yes",
-      getStream: "yes",
+      getStream: "attempted, not opened (answered 405)",
       sessionIdEchoed: "yes",
       protocolRevisionSent: "2025-03-26",
     });
@@ -205,6 +253,24 @@ describe("factsOf", () => {
       accept: "absent",
       origin: "absent",
     });
+  });
+
+  it("reports a GET stream as opened only when the probe answered it with a 2xx status", () => {
+    const get = JSON.parse(
+      entryLine({ timestamp: "2026-11-21T10:00:00.000Z", userAgent: "g/1", method: "GET" }),
+    ) as { reply: { status: number } };
+    get.reply.status = 200;
+    const [sequence] = groupSequences(parseFieldLog(JSON.stringify(get)));
+    expect(factsOf(sequence!).getStream).toBe("yes");
+  });
+
+  it("does not report a preflight's Accept header as the client's preference", () => {
+    const options = JSON.parse(
+      entryLine({ timestamp: "2026-11-21T10:00:00.000Z", userAgent: "b/1", method: "OPTIONS" }),
+    ) as { headers: { accept: string } };
+    options.headers.accept = "*/*";
+    const [sequence] = groupSequences(parseFieldLog(JSON.stringify(options)));
+    expect(factsOf(sequence!).accept).toBe("absent (only OPTIONS arrived)");
   });
 
   it("does not count a GET, DELETE or OPTIONS as a legacy era, because the SDK routes them by HTTP method", () => {

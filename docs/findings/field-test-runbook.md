@@ -6,7 +6,7 @@ It covers four client setups (Claude Code, Cursor, MCP Inspector, `mcp-remote`),
 
 ## What the Worker logs
 
-With field-log mode on, the Worker writes one JSON line to its console for every request to `/mcp`, whatever the HTTP method. The line holds the arrival time, method, path, a few headers (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Mcp-Session-Id`, `Origin`, `Accept`, `User-Agent`, `Content-Type`), what the client declared (versions, `clientInfo`, capabilities), how the probe classified the request, and what it replied. It never holds the request body, tool-call arguments, or any other header, so an `Authorization` or `Cookie` header cannot appear (`test/field-log.test.ts` checks this).
+With field-log mode on, the Worker writes one JSON line to its console for every request to `/mcp` whose reply it reads to the end, whatever the HTTP method. A request whose reply stays open as a stream, or whose reply cannot be read, gets no line (see section 2). The line holds the arrival time, method, path, a few headers (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Mcp-Session-Id`, `Origin`, `Accept`, `User-Agent`, `Content-Type`), what the client declared (versions, `clientInfo`, capabilities), how the probe classified the request, and what it replied. It never holds the request body, tool-call arguments, or any other header, so an `Authorization` or `Cookie` header cannot appear (`test/field-log.test.ts` checks this).
 
 Field-log mode is off unless you pass the variable on the command line. It is not in `wrangler.jsonc`, but a deploy could still set it (`wrangler deploy --var`, or a dashboard variable), so the Worker also logs only requests addressed to `localhost`, `127.0.0.1` or `[::1]`, which a deployed Worker never receives.
 
@@ -36,7 +36,7 @@ You should see a line that starts with `{"fieldLog":1,` and has `"method":"OPTIO
 
 ## 2. Call the diagnostic tool
 
-Every client run ends the same way: ask the client to call the `spike_echo` tool on the server. The tool takes no arguments. It returns the era, the `Mcp-Session-Id` header it saw, and the envelope capabilities. A call that returns means the whole sequence (connect, list tools, call) happened and is in the log.
+Every client run ends the same way: ask the client to call the `spike_echo` tool on the server. The tool takes no arguments. It returns the era, the `Mcp-Session-Id` header it saw, and the envelope capabilities. A call that returns means the whole sequence (connect, list tools, call) happened. It does not prove every request is in the field log: a line is written only after the reply has been read to the end, so a request whose reply stays open as a stream (or whose read fails) has no line, even when a later `spike_echo` call succeeds. wrangler's own `[wrangler:info]` access lines in the same file still show that such a request arrived, so compare their count with the field-log lines.
 
 Record the client's exact version for every run (`claude --version`, the Cursor "About" dialog, `npx @modelcontextprotocol/inspector --version`, and so on). Each version is its own shape.
 
