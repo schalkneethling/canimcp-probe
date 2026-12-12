@@ -95,6 +95,8 @@ The `tasks` extension produces nothing, by the restraint above. None of these ce
 
 A single observation can move a cell from `unknown` to a reported state, shown with a distinct label. Promotion to a canonical `yes` needs the corroboration above. Brandon suggested that two client versions could also count. The recommendation here is narrower: two versions corroborate only when they come from two distinct reporter labels, because one person running two versions is still one source. Otherwise a maintainer reviews.
 
+The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell the shape implies. Across shapes it cannot: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
+
 ### What a reporter label is
 
 A reporter label is an optional random string the developer puts in the endpoint path, `/mcp/r/<label>`, matching `^[A-Za-z0-9_-]{8,32}$`. Anything else is treated as no label, and the request is still served. The label is the only thing that tells two reporters apart, because the probe stores no IP address and no User-Agent.
@@ -131,9 +133,9 @@ No released client in the field test sent an SDK default name or omitted `client
 
 ### Which names are published
 
-A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_name: null` and `clientInfo_suppressed: true`; its version stays, so each version is still its own shape. The shape id is computed over the published fields only, so it never hashes a withheld name. Two consequences follow: two different suppressed clients with the same version and capabilities share one shape, and a shape's id changes in the report where its name is first published.
+A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_name: null`, `clientInfo_title: null` and `clientInfo_suppressed: true`, because a title can repeat the name; its version stays, so each version is still its own shape. The shape id is computed over the published fields only, so it never hashes a withheld name. Two consequences follow: two different suppressed clients with the same version and capabilities share one shape, and a shape's id changes in the report where its name is first published.
 
-This keeps a one-off name, such as an internal tool's, out of the public report, but it does not remove every free-text field. A suppressed shape still publishes its version string (capped at 200 characters) and the capabilities the MCP specification defines (`roots`, `sampling`, `elicitation`, `tasks`) as sent, within the 8 KiB cap. Every other capability key, including `experimental` and `extensions`, is published as key paths only, and a JSON-RPC method the specification does not define is counted under `other`. Holding back whole shapes until two reporter labels have seen them would close the gap at the cost of hiding new clients; that is listed as an option, not chosen.
+This keeps a one-off name, such as an internal tool's, out of the public report, but it does not remove every free-text field. A suppressed shape still publishes its version string (capped at 200 characters) and the capabilities the MCP specification defines (`roots`, `sampling`, `elicitation`, `tasks`) as sent, within the 8 KiB cap. Every other capability key, including `experimental` and `extensions`, is published as key paths only, and a JSON-RPC method outside the client methods the MCP SDK defines is counted under `other`. Holding back whole shapes until two reporter labels have seen them would close the gap at the cost of hiding new clients; that is listed as an option, not chosen.
 
 ### What privacy costs identity
 
@@ -335,7 +337,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "clients": {
       "type": "array",
-      "description": "One entry per published clientInfo name, across all of its versions, so a consumer can apply the rule that two versions corroborate only when they come from two distinct reporter labels.",
+      "description": "One entry per published clientInfo name, across all of its versions. Its reporters count is client-wide and does not say which reporter sent which capability, so it cannot corroborate a single capability. It can only rule corroboration out: reporters 1 means every version came from one label.",
       "items": {
         "$ref": "#/definitions/clientSummary"
       }
@@ -565,10 +567,34 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "methods": {
       "type": "object",
-      "description": "How many requests carried each JSON-RPC method. A method the MCP specification does not define is counted under other, so a client cannot put free text in the report through a method name.",
+      "description": "How many requests carried each JSON-RPC method. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name.",
       "propertyNames": {
-        "pattern": "^(other|[a-z]+(/[a-z_]+)*)$",
-        "maxLength": 64
+        "enum": [
+          "initialize",
+          "ping",
+          "server/discover",
+          "completion/complete",
+          "logging/setLevel",
+          "prompts/get",
+          "prompts/list",
+          "resources/list",
+          "resources/templates/list",
+          "resources/read",
+          "resources/subscribe",
+          "resources/unsubscribe",
+          "subscriptions/listen",
+          "tools/call",
+          "tools/list",
+          "notifications/cancelled",
+          "notifications/progress",
+          "notifications/initialized",
+          "notifications/roots/list_changed",
+          "tasks/get",
+          "tasks/result",
+          "tasks/list",
+          "tasks/cancel",
+          "other"
+        ]
       },
       "additionalProperties": {
         "type": "integer",
@@ -610,7 +636,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
         },
         "clientInfo_suppressed": {
           "type": "boolean",
-          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels."
+          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels. A suppressed shape withholds its title too, because a title can repeat the name."
         },
         "clientInfo_version": {
           "$ref": "#/definitions/nullableCappedString",
@@ -672,7 +698,31 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
         "last_seen": {
           "$ref": "#/definitions/date"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "clientInfo_suppressed": {
+                "const": true
+              }
+            },
+            "required": [
+              "clientInfo_suppressed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "clientInfo_name": {
+                "type": "null"
+              },
+              "clientInfo_title": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "clientSummary": {
       "type": "object",

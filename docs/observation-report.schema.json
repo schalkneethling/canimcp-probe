@@ -92,7 +92,7 @@
     },
     "clients": {
       "type": "array",
-      "description": "One entry per published clientInfo name, across all of its versions, so a consumer can apply the rule that two versions corroborate only when they come from two distinct reporter labels.",
+      "description": "One entry per published clientInfo name, across all of its versions. Its reporters count is client-wide and does not say which reporter sent which capability, so it cannot corroborate a single capability. It can only rule corroboration out: reporters 1 means every version came from one label.",
       "items": {
         "$ref": "#/definitions/clientSummary"
       }
@@ -322,10 +322,34 @@
     },
     "methods": {
       "type": "object",
-      "description": "How many requests carried each JSON-RPC method. A method the MCP specification does not define is counted under other, so a client cannot put free text in the report through a method name.",
+      "description": "How many requests carried each JSON-RPC method. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name.",
       "propertyNames": {
-        "pattern": "^(other|[a-z]+(/[a-z_]+)*)$",
-        "maxLength": 64
+        "enum": [
+          "initialize",
+          "ping",
+          "server/discover",
+          "completion/complete",
+          "logging/setLevel",
+          "prompts/get",
+          "prompts/list",
+          "resources/list",
+          "resources/templates/list",
+          "resources/read",
+          "resources/subscribe",
+          "resources/unsubscribe",
+          "subscriptions/listen",
+          "tools/call",
+          "tools/list",
+          "notifications/cancelled",
+          "notifications/progress",
+          "notifications/initialized",
+          "notifications/roots/list_changed",
+          "tasks/get",
+          "tasks/result",
+          "tasks/list",
+          "tasks/cancel",
+          "other"
+        ]
       },
       "additionalProperties": {
         "type": "integer",
@@ -367,7 +391,7 @@
         },
         "clientInfo_suppressed": {
           "type": "boolean",
-          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels."
+          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels. A suppressed shape withholds its title too, because a title can repeat the name."
         },
         "clientInfo_version": {
           "$ref": "#/definitions/nullableCappedString",
@@ -429,7 +453,31 @@
         "last_seen": {
           "$ref": "#/definitions/date"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "clientInfo_suppressed": {
+                "const": true
+              }
+            },
+            "required": [
+              "clientInfo_suppressed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "clientInfo_name": {
+                "type": "null"
+              },
+              "clientInfo_title": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "clientSummary": {
       "type": "object",

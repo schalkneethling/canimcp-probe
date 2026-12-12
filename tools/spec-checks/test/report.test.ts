@@ -161,6 +161,19 @@ describe("the schema sketch", () => {
     expect(validate(changed)).toBe(false);
   });
 
+  it("rejects a suppressed shape that still publishes its title", () => {
+    const changed = structuredClone(report);
+    const suppressed = changed.shapes.find((shape) => shape.clientInfo_suppressed)!;
+    suppressed.clientInfo_title = "internal-project";
+    expect(validate(changed)).toBe(false);
+  });
+
+  it("rejects a method name outside the defined client methods", () => {
+    const changed = structuredClone(report);
+    changed.shapes[0]!.methods = { ...changed.shapes[0]!.methods, "private/project": 1 };
+    expect(validate(changed)).toBe(false);
+  });
+
   it("rejects a report_version other than 1", () => {
     const changed = { ...structuredClone(report), report_version: 2 };
     expect(validate(changed)).toBe(false);
