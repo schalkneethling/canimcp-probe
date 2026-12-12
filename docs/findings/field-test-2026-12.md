@@ -6,9 +6,9 @@ Issue: schalkneethling/canimcp-probe#2. The issue names this file `field-test-20
 
 ## Summary
 
-Released clients split cleanly by protocol era, and none of them switched eras against the probe. Claude Code 2.1.333 is modern only: it sent `2026-07-28` in every request's `_meta`, called `server/discover` first, and never sent `initialize` or a session id. Cursor 3.34.14 and MCP Inspector 1.0.6 and 1.0.9 are legacy only: they sent `initialize` with `2025-11-25` and never tried `server/discover`. So modern traffic is not untested in the wild, and no fallback sequence was seen.
+No client switched eras against the probe, so no fallback sequence was seen. Claude Code 2.1.333 is modern: it sent `2026-07-28` in every request's `_meta`, called `server/discover` first, and never sent `initialize` or a session id. Cursor 3.34.14 and MCP Inspector 1.0.6 and 1.0.9 are legacy: they sent `initialize` with `2025-11-25` and never tried `server/discover`. MCP Inspector 2.19.0, the version that replaces v1, is dual-era: by default it behaves as a legacy client, and with `--protocol-era auto` it called `server/discover` and stayed modern, so the probe never saw its legacy declaration in that run. Modern traffic is therefore not untested in the wild.
 
-Identity is less reliable than the per-client facts. `claude-code` and `cursor-vscode` match canimcp's records exactly, but `inspector-client` matches nothing, and `mcp-remote` 0.18.3 renames the client it forwards (`cursor-vscode (via mcp-remote 0.18.3)`) and adds a connectivity check of its own (`mcp-remote-fallback-test`). Cursor's `clientInfo.version` stays at `1.0.0` whatever the app version, so only its `User-Agent` can tell two releases apart.
+Identity is less reliable than the per-client facts. `claude-code` and `cursor-vscode` match canimcp's records exactly, but MCP Inspector matches nothing under either of its names (`inspector-client` in v1, `mcp-inspector` in v2), and `mcp-remote` 0.18.3 renames the client it forwards (`cursor-vscode (via mcp-remote 0.18.3)`) and adds a connectivity check of its own (`mcp-remote-fallback-test`). Cursor's `clientInfo.version` stays at `1.0.0` whatever the app version, so only its `User-Agent` can tell two releases apart.
 
 Browser traffic is nearly absent. The only released client found that calls a server from the browser itself is MCP Inspector v1 in Direct mode, which is deprecated. It sent an `OPTIONS` preflight with `Origin: http://localhost:6274`, and the probe's 405 stopped it there, so the probe must answer CORS preflight before any browser client can connect.
 
@@ -24,6 +24,8 @@ Each client ran against the scratch Worker from spike #1 on the owner's machine,
 | MCP Inspector, Via Proxy mode | 1.0.6 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.6-proxy.log` |
 | `mcp-remote` in front of Cursor | 0.18.3, Cursor 3.34.14 | stdio-to-HTTP proxy | 2026-12-12 | `.tmp/field-mcp-remote-0.18.3-cursor.log` |
 | MCP Inspector, Via Proxy mode | 1.0.9 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.9-proxy.log` |
+| MCP Inspector, default (`legacy`) era | 2.19.0 | browser UI, Node.js backend | 2026-12-12 | `.tmp/field-inspector-2.19.0-legacy.log` |
+| MCP Inspector, `--protocol-era auto` | 2.19.0 | browser UI, Node.js backend | 2026-12-12 | `.tmp/field-inspector-2.19.0-auto.log` |
 
 The Claude Code log also holds one `OPTIONS` request from `curl/8.7.1`, which was the runbook's sanity check, not a client. It is left out of every table here.
 
@@ -38,6 +40,8 @@ One row per client and version. Write `absent` for a value the client did not se
 | MCP Inspector 1.0.6, Direct mode | absent | absent | absent | absent | no | no | absent (no session id was minted) | no | no | `*/*` (neither) | `http://localhost:6274` | yes | no | absent (only `OPTIONS` arrived) | no |
 | MCP Inspector 1.0.6, Via Proxy mode | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"inspector-client","version":"1.0.6"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
 | MCP Inspector 1.0.9, Via Proxy mode | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"inspector-client","version":"1.0.9"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
+| MCP Inspector 2.19.0, default (`legacy`) era | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"mcp-inspector","version":"2.19.0"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}},"extensions":{"io.modelcontextprotocol/tasks":{},"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"],"elicitation":{}},"io.modelcontextprotocol/skills":{},"io.modelcontextprotocol/events":{}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
+| MCP Inspector 2.19.0, `--protocol-era auto` | 2026-07-28 | per-request `_meta`, and the `MCP-Protocol-Version` header | `{"name":"mcp-inspector","version":"2.19.0"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}},"extensions":{"io.modelcontextprotocol/tasks":{},"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"],"elicitation":{}},"io.modelcontextprotocol/skills":{},"io.modelcontextprotocol/events":{}}}` | yes | no | absent (no session id was minted) | no | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | yes | modern | no |
 | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"cursor-vscode (via mcp-remote 0.18.3)","version":"1.0.0"}` | `{"elicitation":{"form":{}},"roots":{"listChanged":false},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
 
 ## Version 2026-07-28 and server/discover
@@ -84,7 +88,7 @@ Two consequences follow. A browser-based client cannot reach the probe until the
 
 In Via Proxy mode, the same Inspector sent no `Origin` and no `OPTIONS`, because its Node.js proxy made the requests (`User-Agent: node-fetch`).
 
-Inspector 1.0.6 showed a banner during the run: "MCP Inspector v1 is deprecated" and "v1 receives security fixes only". The 1.0.9 banner adds a date: v1 "reaches end of life on January 1, 2027", after which it gets no fixes at all. Inspector 2.x makes every request from its Node.js server. So the one released browser client found that calls a server from the browser itself stops being maintained in under three weeks, and the probe should not plan its origin policy around it.
+Inspector 1.0.6 showed a banner during the run: "MCP Inspector v1 is deprecated" and "v1 receives security fixes only". The 1.0.9 banner adds a date: v1 "reaches end of life on January 1, 2027", after which it gets no fixes at all. Inspector 2.x makes every request from its Node.js backend, which the 2.19.0 runs confirm: no `Origin`, no `OPTIONS`, and `User-Agent: node`. So the one released browser client found that calls a server from the browser itself stops being maintained in under three weeks, and the probe should not plan its origin policy around it.
 
 ## Proxy identity
 
@@ -117,11 +121,22 @@ No tested client sent an SDK default name. The nearest case is `mcp-remote`'s ow
 
 MCP Inspector 1.0.6 and 1.0.9, both Via Proxy, sent the same request sequence (`initialize`, `notifications/initialized`, a GET stream answered 405, `tools/list`, `tools/call`), the same protocol version `2025-11-25`, the same capabilities and the same `User-Agent`, `node-fetch`. Only `clientInfo.version` differed: `1.0.6` against `1.0.9`. So for these two releases, canimcp would record the same shape twice under two versions.
 
+Across the major versions, MCP Inspector 1.0.9 and 2.19.0 (both in the legacy era) differ in more than the version. The name changed from `inspector-client` to `mcp-inspector`, the `User-Agent` changed from `node-fetch` to `node`, and 2.19.0 added four capability extensions: `io.modelcontextprotocol/tasks`, `io.modelcontextprotocol/ui`, `io.modelcontextprotocol/skills` and `io.modelcontextprotocol/events`.
+
 ## Dual-era blind spot
 
 Claude Code 2.1.333 stayed modern from its first request: it never sent a legacy `initialize`. This run cannot show whether it would fall back to `initialize` against a legacy-only server, because the probe answered `server/discover`. If it can fall back, it is a dual-era client whose legacy declaration the probe never sees.
 
-Cursor 3.34.14 and MCP Inspector 1.0.6 (Via Proxy) both sent a legacy `initialize` with `2025-11-25` and never tried `server/discover`, so neither is dual-era against this probe. The probe sees their full legacy declarations.
+Cursor 3.34.14 and MCP Inspector 1.0.6 and 1.0.9 (Via Proxy) sent a legacy `initialize` with `2025-11-25` and never tried `server/discover`, so none of them is dual-era against this probe. The probe sees their full legacy declarations.
+
+MCP Inspector 2.19.0 is the dual-era case the issue asks about. With `--protocol-era auto`, it called `server/discover`, the probe answered, and it stayed modern for the whole session, so its legacy declaration and fallback never reached the probe. Only a second run in its default `legacy` era showed the legacy path. The two runs declared identical capabilities, so for this client the blind spot hides the era, not the capabilities:
+
+| Run | First request | Protocol version | Session id | Capabilities |
+| --- | --- | --- | --- | --- |
+| default (`legacy`) | `initialize` | `2025-11-25` | minted and echoed | identical |
+| `--protocol-era auto` | `server/discover` | `2026-07-28` | none | identical |
+
+The `auto` run also shows a gap in the field log. The Inspector's own message list shows a fifth request at 13:05:16 that stayed pending, which the server acknowledged with `notifications/subscriptions/acknowledged`. That is most likely `subscriptions/listen`, the method `@modelcontextprotocol/server` 2.3.1 defines for a modern server-to-client stream, but the log cannot confirm it, because the log has no line for that request. The spike writes a request's line only after the reply has been read to the end (`finishRecord` waits on the copied response body, `spikes/issue-1/src/probe.ts` line 277). A stream that stays open never ends, so it is never logged, and stopping the Worker discards it. The real probe must record what a request declares when it arrives, not when the reply finishes, or it will miss every long-lived stream.
 
 ## clientInfo names
 
@@ -129,7 +144,7 @@ Cursor 3.34.14 and MCP Inspector 1.0.6 (Via Proxy) both sent a legacy `initializ
 
 `claude-code` and `cursor-vscode` matched canimcp's `claude-code` and `cursor-vscode` records by their exact `clientInfo_name`, so neither needs an alias.
 
-`inspector-client` matched no canimcp record, not even by slug. canimcp has no MCP Inspector record at commit `1a5e80c`, so this name needs either a new client record or an alias.
+`inspector-client` (MCP Inspector v1) and `mcp-inspector` (MCP Inspector v2) matched no canimcp record, not even by slug. canimcp has no MCP Inspector record at commit `1a5e80c`, so it needs one record with both names, because the name changed between major versions.
 
 `cursor-vscode (via mcp-remote 0.18.3)` matched nothing either. It is Cursor behind `mcp-remote`, so it needs the suffix rule described under Proxy identity rather than an alias per version.
 
@@ -165,4 +180,9 @@ Each entry is noted as run once.
 | Start the Worker for Inspector 1.0.9 | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-1.0.9-proxy.log` | once |
 | Start Inspector 1.0.9 and call the tool | `npx @modelcontextprotocol/inspector@1.0.9`, then Streamable HTTP, URL `http://localhost:8787/mcp`, Connection Type Via Proxy, Connect, and `spike_echo` from the Tools tab | once |
 | Summarise | `node scripts/field-summary.ts .tmp/field-inspector-1.0.9-proxy.log --canimcp <canimcp checkout>` | once |
+| Start the Worker for Inspector 2.19.0, legacy | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-2.19.0-legacy.log` | once |
+| Inspector 2.19.0, legacy, call the tool | `npx @modelcontextprotocol/inspector@2.19.0 --server-url http://localhost:8787/mcp --transport http`, then the printed URL opened and `spike_echo` executed from the Tools tab | once |
+| Start the Worker for Inspector 2.19.0, auto | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-2.19.0-auto.log` | once |
+| Inspector 2.19.0, auto, call the tool | `npx @modelcontextprotocol/inspector@2.19.0 --server-url http://localhost:8787/mcp --transport http --protocol-era auto`, then the printed URL opened and `spike_echo` executed from the Tools tab | once |
+| Summarise | `node scripts/field-summary.ts <each 2.19.0 log> --canimcp <canimcp checkout>` | once per log |
 
