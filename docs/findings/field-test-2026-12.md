@@ -100,7 +100,9 @@ TODO (owner run): the browser-based client.
 
 ### Names the owner agrees may appear in the sample report
 
-TODO (owner run)
+The owner agreed on 2026-12-12 that Claude Code and Cursor may be named in the sample report.
+
+TODO (owner run): the browser-based client.
 
 ## Commands run and manual steps
 
