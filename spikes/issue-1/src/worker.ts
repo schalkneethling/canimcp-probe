@@ -1,5 +1,5 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { fieldLogLine, isFieldLogEnabled } from "./field-log.ts";
+import { fieldLogLine, isFieldLogRequest } from "./field-log.ts";
 import { probeFetch } from "./probe.ts";
 import { createSpikeServerFactory } from "./server.ts";
 import { insertRecord } from "./store.ts";
@@ -16,15 +16,16 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const { pathname, hostname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname, hostname } = url;
     // /mcp records nothing; /mcp-d1 adds one D1 insert per request. The two
     // paths exist so the CPU runs can compare "with" and "without" D1.
     if (pathname === "/mcp" || pathname === "/mcp-d1") {
       const writeToD1 = pathname === "/mcp-d1";
-      // Field-log mode (issue #2) is local only: it is switched on by
-      // `wrangler dev --local --var FIELD_LOG:1` and is not in wrangler.jsonc,
-      // so a deploy cannot have it on. It covers /mcp only.
-      const fieldLog = pathname === "/mcp" && isFieldLogEnabled(env);
+      // Field-log mode (issue #2) is switched on by
+      // `wrangler dev --local --var FIELD_LOG:1`. It covers /mcp only, and only
+      // for a loopback hostname, because a deploy can also set FIELD_LOG.
+      const fieldLog = isFieldLogRequest(url, env);
       // Taken on arrival, so the order of a client's requests is the order the
       // Worker received them, not the order their replies finished.
       const receivedAt = new Date().toISOString();

@@ -10,8 +10,10 @@ import type { ProbeRecord } from "./probe.ts";
  * `--var KEY:VALUE` form is listed in `wrangler dev --help` ("A key-value pair
  * to be injected into the script as a variable") and is split on the first
  * colon by collectKeyValues in node_modules/wrangler/wrangler-dist/cli.js. The
- * variable is deliberately absent from wrangler.jsonc, so a deploy never has
- * it on.
+ * variable is deliberately absent from wrangler.jsonc, but that alone does not
+ * keep it local: `wrangler deploy --var`, `wrangler versions upload --var` and
+ * a dashboard variable can all set it. So the Worker also requires a loopback
+ * hostname (see `isFieldLogRequest`), which a deployed Worker never receives.
  */
 export const FIELD_LOG_ENV = "FIELD_LOG";
 
@@ -26,6 +28,17 @@ export type FieldLogEnv = { FIELD_LOG?: string };
 
 export function isFieldLogEnabled(env: object): boolean {
   return (env as FieldLogEnv)[FIELD_LOG_ENV] === "1";
+}
+
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Field-log mode applies to `/mcp` requests addressed to a loopback hostname,
+ * and only when FIELD_LOG is "1". `URL.hostname` keeps the brackets of an IPv6
+ * address, so `[::1]` is the form to compare.
+ */
+export function isFieldLogRequest(url: URL, env: object): boolean {
+  return url.pathname === "/mcp" && LOOPBACK_HOSTNAMES.has(url.hostname) && isFieldLogEnabled(env);
 }
 
 export type FieldLogContext = {

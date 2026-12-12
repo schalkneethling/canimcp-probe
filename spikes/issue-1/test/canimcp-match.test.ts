@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  latestById,
   matchClient,
   parseCanimcpClient,
   slugify,
@@ -59,6 +60,17 @@ describe("matchClient", () => {
 
   it("returns null when nothing matches", () => {
     expect(matchClient("fixture-browser-client", clients)).toBeNull();
+  });
+});
+
+describe("latestById", () => {
+  it("keeps one record per id, the last one read, as canimcp's Map keyed by id does", () => {
+    const result = latestById([
+      { id: "a", clientInfo_name: "first" },
+      { id: "b" },
+      { id: "a", clientInfo_name: "second" },
+    ]);
+    expect(result).toEqual([{ id: "a", clientInfo_name: "second" }, { id: "b" }]);
   });
 });
 

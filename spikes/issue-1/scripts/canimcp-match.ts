@@ -69,6 +69,15 @@ export function parseCanimcpClient(yamlText: string): CanimcpClient | null {
  * Loads every client record from a canimcp checkout. Node-only: the imports
  * are dynamic so the pure functions above stay importable in workerd tests.
  */
+/**
+ * canimcp's loadClientFiles accepts `.yaml` and `.yml`, and keys records by
+ * `id` in a Map, so a later file with the same id replaces the earlier one.
+ * This keeps the same rule: one record per id, the last one read.
+ */
+export function latestById(clients: readonly CanimcpClient[]): CanimcpClient[] {
+  return [...new Map(clients.map((client) => [client.id, client])).values()];
+}
+
 export async function loadCanimcpClients(
   checkout: string,
 ): Promise<{ clients: CanimcpClient[]; source: string }> {
@@ -81,11 +90,12 @@ export async function loadCanimcpClients(
       `${directory} does not exist; is ${checkout} a canimcp checkout?`,
     );
   }
-  const clients = readdirSync(directory)
-    .filter((file) => file.endsWith(".yaml"))
+  const parsed = readdirSync(directory)
+    .filter((file) => file.endsWith(".yaml") || file.endsWith(".yml"))
     .sort()
     .map((file) => parseCanimcpClient(readFileSync(join(directory, file), "utf8")))
     .filter((client): client is CanimcpClient => client !== null);
+  const clients = latestById(parsed);
   let commit = "an unknown commit";
   try {
     commit = `commit ${execFileSync("git", ["-C", checkout, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim()}`;

@@ -31,6 +31,16 @@ describe("parseFieldLog", () => {
     expect(parseFieldLog(line)).toHaveLength(1);
   });
 
+  it("skips a marked line whose headers, declared, classification or reply is null", () => {
+    for (const key of ["headers", "declared", "classification", "reply"]) {
+      const entry = JSON.parse(
+        entryLine({ timestamp: "2026-11-21T10:00:00.000Z", userAgent: "u/1" }),
+      ) as Record<string, unknown>;
+      entry[key] = null;
+      expect(parseFieldLog(JSON.stringify(entry)), key).toEqual([]);
+    }
+  });
+
   it("skips a marked line that is not valid JSON", () => {
     expect(parseFieldLog(`${FIELD_LOG_MARKER}"timestamp":`)).toEqual([]);
   });
@@ -195,6 +205,25 @@ describe("factsOf", () => {
       accept: "absent",
       origin: "absent",
     });
+  });
+
+  it("does not count a GET, DELETE or OPTIONS as a legacy era, because the SDK routes them by HTTP method", () => {
+    const modernPost = JSON.parse(
+      entryLine({ timestamp: "2026-11-21T10:00:00.000Z", userAgent: "m/1" }),
+    ) as Record<string, unknown>;
+    modernPost["classification"] = {
+      kind: "modern",
+      messageKind: "request",
+      era: "modern",
+      revision: "2026-07-28",
+    };
+    const get = JSON.parse(
+      entryLine({ timestamp: "2026-11-21T10:00:01.000Z", userAgent: "m/1", method: "GET" }),
+    ) as Record<string, unknown>;
+    get["classification"] = { kind: "legacy", reason: "http-method" };
+    const lines = [JSON.stringify(modernPost), JSON.stringify(get)].join("\n");
+    const [sequence] = groupSequences(parseFieldLog(lines));
+    expect(factsOf(sequence!).erasSeen).toBe("modern");
   });
 });
 

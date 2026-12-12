@@ -8,7 +8,7 @@ It covers four client setups (Claude Code, Cursor, MCP Inspector, `mcp-remote`),
 
 With field-log mode on, the Worker writes one JSON line to its console for every request to `/mcp`, whatever the HTTP method. The line holds the arrival time, method, path, a few headers (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, `Mcp-Session-Id`, `Origin`, `Accept`, `User-Agent`, `Content-Type`), what the client declared (versions, `clientInfo`, capabilities), how the probe classified the request, and what it replied. It never holds the request body, tool-call arguments, or any other header, so an `Authorization` or `Cookie` header cannot appear (`test/field-log.test.ts` checks this).
 
-Field-log mode is off unless you pass the variable on the command line. It is not in `wrangler.jsonc`, so a deploy cannot turn it on.
+Field-log mode is off unless you pass the variable on the command line. It is not in `wrangler.jsonc`, but a deploy could still set it (`wrangler deploy --var`, or a dashboard variable), so the Worker also logs only requests addressed to `localhost`, `127.0.0.1` or `[::1]`, which a deployed Worker never receives.
 
 ## 1. Start the Worker with field-log mode
 

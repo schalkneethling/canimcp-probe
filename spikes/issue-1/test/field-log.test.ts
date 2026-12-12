@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fieldLogLine, isFieldLogEnabled } from "../src/field-log.ts";
+import { fieldLogLine, isFieldLogEnabled, isFieldLogRequest } from "../src/field-log.ts";
 import worker from "../src/worker.ts";
 import {
   BOTH_ACCEPT,
@@ -102,6 +102,26 @@ describe("isFieldLogEnabled", () => {
     expect(isFieldLogEnabled({})).toBe(false);
     expect(isFieldLogEnabled({ FIELD_LOG: "" })).toBe(false);
     expect(isFieldLogEnabled({ FIELD_LOG: "0" })).toBe(false);
+  });
+});
+
+describe("isFieldLogRequest", () => {
+  const on = { FIELD_LOG: "1" };
+
+  it("is on for /mcp on a loopback hostname when FIELD_LOG is 1", () => {
+    for (const host of ["localhost:8787", "127.0.0.1:8787", "[::1]:8787"]) {
+      expect(isFieldLogRequest(new URL(`http://${host}/mcp`), on), host).toBe(true);
+    }
+  });
+
+  it("is off for any other hostname, so a deploy that sets FIELD_LOG logs nothing", () => {
+    expect(isFieldLogRequest(new URL("https://probe.example.workers.dev/mcp"), on)).toBe(false);
+    expect(isFieldLogRequest(new URL("https://localhost.example.test/mcp"), on)).toBe(false);
+  });
+
+  it("is off for other paths and when FIELD_LOG is not 1", () => {
+    expect(isFieldLogRequest(new URL("http://localhost:8787/mcp-d1"), on)).toBe(false);
+    expect(isFieldLogRequest(new URL("http://localhost:8787/mcp"), {})).toBe(false);
   });
 });
 
@@ -214,6 +234,31 @@ describe("the Worker in field-log mode", () => {
       false,
     );
     expect(lines).toEqual([]);
+  });
+
+  it("writes nothing for a request to a non-loopback hostname, even with FIELD_LOG set", async () => {
+    const lines = await serveOnWorker(
+      new Request("https://probe.example.workers.dev/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: BOTH_ACCEPT },
+        body: legacyToolsCallBody("spike_echo"),
+      }),
+      true,
+    );
+    expect(lines).toEqual([]);
+  });
+
+  it("does not log a query string, because the line holds the path only", async () => {
+    const lines = await serveOnWorker(
+      new Request(`${base}?token=QUERY-MUST-NOT-LEAK`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: BOTH_ACCEPT },
+        body: legacyToolsCallBody("spike_echo"),
+      }),
+      true,
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain("QUERY-MUST-NOT-LEAK");
   });
 
   it("does not log requests to other paths", async () => {

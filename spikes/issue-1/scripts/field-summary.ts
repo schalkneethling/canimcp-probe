@@ -90,11 +90,15 @@ function isFieldEntry(value: unknown): value is FieldEntry {
     typeof entry["timestamp"] === "string" &&
     !Number.isNaN(Date.parse(entry["timestamp"])) &&
     typeof entry["method"] === "string" &&
-    typeof entry["headers"] === "object" &&
-    typeof entry["declared"] === "object" &&
-    typeof entry["classification"] === "object" &&
-    typeof entry["reply"] === "object"
+    isObject(entry["headers"]) &&
+    isObject(entry["declared"]) &&
+    isObject(entry["classification"]) &&
+    isObject(entry["reply"])
   );
+}
+
+function isObject(value: unknown): boolean {
+  return typeof value === "object" && value !== null;
 }
 
 type OpenSequence = Sequence & {
@@ -120,7 +124,12 @@ type OpenSequence = Sequence & {
  * 3. Otherwise it starts a new sequence.
  *
  * Known limit: two different clients that share a user agent and run inside
- * five minutes of each other can be merged. The runbook asks for one log file
+ * five minutes of each other can be merged, and so can two starts of the same
+ * client. A request with no session id and no clientInfo (a GET, say) joins
+ * the most recent sequence with its user agent, which may be the wrong one
+ * when a proxy opens several connections. A new `initialize` cannot simply
+ * start a new sequence, because a client that falls back sends one after its
+ * `server/discover` and both belong to the same run. The runbook asks for one log file
  * per client run to avoid this.
  */
 export function groupSequences(entries: readonly FieldEntry[]): Sequence[] {
@@ -221,7 +230,11 @@ export function factsOf(sequence: Sequence): ClientFacts {
 
   const eras = unique(
     entries.flatMap(({ classification }) => {
-      if (classification.kind === "legacy") return ["legacy"];
+      // The SDK routes every GET, DELETE and OPTIONS to the legacy path with
+      // the reason "http-method", whichever era the client speaks, so those
+      // requests say nothing about the client's era.
+      if (classification.kind === "legacy")
+        return classification.reason === "http-method" ? [] : ["legacy"];
       if (classification.kind === "modern") return [classification.era];
       return [];
     }),
@@ -436,7 +449,16 @@ async function main(argv: readonly string[]): Promise<number> {
   // Loaded here, not at the top, so the pure functions above can also be
   // imported by the Vitest tests that run inside workerd.
   const { readFileSync } = await import("node:fs");
-  const sequences = groupSequences(parseFieldLog(readFileSync(path, "utf8")));
+  let log: string;
+  try {
+    log = readFileSync(path, "utf8");
+  } catch (error) {
+    console.error(
+      `Cannot read ${path}: ${(error as NodeJS.ErrnoException).code ?? "unknown error"}`,
+    );
+    return 2;
+  }
+  const sequences = groupSequences(parseFieldLog(log));
   process.stdout.write(renderMarkdown(sequences, canimcp));
   return 0;
 }
