@@ -2,7 +2,7 @@
 
 Issue: schalkneethling/canimcp-probe#2. The issue names this file `field-test-2026-10.md`, but the runs happen in December 2026, so the file carries that date.
 
-**Status: in progress.** Claude Code 2.1.333 and Cursor 3.34.14 have been run. Every cell that still reads `TODO (owner run)` waits for a client the owner has not run yet, following [`field-test-runbook.md`](field-test-runbook.md).
+**Status: in progress.** Claude Code 2.1.333, Cursor 3.34.14 and MCP Inspector 1.0.6 (Direct and Via Proxy) have been run. Every cell that still reads `TODO (owner run)` waits for a client the owner has not run yet, following [`field-test-runbook.md`](field-test-runbook.md).
 
 ## Summary
 
@@ -16,7 +16,8 @@ Each client ran against the scratch Worker from spike #1 on the owner's machine,
 | --- | --- | --- | --- | --- |
 | Claude Code | 2.1.333 | command-line | 2026-12-12 | `.tmp/field-claude-code-2.1.333.log` |
 | Cursor | 3.34.14 | desktop | 2026-12-12 | `.tmp/field-cursor-3.34.14.log` |
-| TODO (owner run): browser-based client | TODO (owner run) | browser-based | TODO (owner run) | TODO (owner run) |
+| MCP Inspector, Direct mode | 1.0.6 | browser-based (Chrome) | 2026-12-12 | `.tmp/field-inspector-1.0.6.log` |
+| MCP Inspector, Via Proxy mode | 1.0.6 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.6-proxy.log` |
 
 The Claude Code log also holds one `OPTIONS` request from `curl/8.7.1`, which was the runbook's sanity check, not a client. It is left out of every table here.
 
@@ -28,7 +29,8 @@ One row per client and version. Write `absent` for a value the client did not se
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Claude Code 2.1.333 | 2026-07-28 | per-request `_meta`, and the `MCP-Protocol-Version` header | `{"name":"claude-code","title":"Claude Code","version":"2.1.333","description":"Anthropic's agentic coding tool","websiteUrl":"https://claude.com/claude-code"}` | `{"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}},"extensions":{"io.modelcontextprotocol/tasks":{}}}` | yes | no | absent (no session id was minted) | no | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | yes | modern | no |
 | Cursor 3.34.14 | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"cursor-vscode","version":"1.0.0"}` | `{"elicitation":{"form":{}},"roots":{"listChanged":false},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
-| TODO (owner run): browser-based client | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) | TODO (owner run) |
+| MCP Inspector 1.0.6, Direct mode | absent | absent | absent | absent | no | no | absent (no session id was minted) | no | no | `*/*` (neither) | `http://localhost:6274` | yes | no | absent (only `OPTIONS` arrived) | no |
+| MCP Inspector 1.0.6, Via Proxy mode | 2025-11-25 | `initialize`, and the `MCP-Protocol-Version` header on later requests | `{"name":"inspector-client","version":"1.0.6"}` | `{"sampling":{},"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true},"tasks":{"list":{},"cancel":{},"requests":{"sampling":{"createMessage":{}},"elicitation":{"create":{}}}}}` | no | yes (answered 405) | yes | yes | no | `application/json, text/event-stream` (JSON and SSE) | absent | no | no | legacy | no |
 
 ## Version 2026-07-28 and server/discover
 
@@ -64,19 +66,29 @@ TODO (owner run): a client that falls back, if any tested client does.
 
 ## Origin and OPTIONS
 
-TODO (owner run): the `Origin` value each browser-based client sent, or `absent`, and whether an `OPTIONS` preflight came first.
+MCP Inspector 1.0.6 in Direct mode sent an `OPTIONS` preflight first, with `Origin: http://localhost:6274`, which is the Inspector page's own origin. Its `User-Agent` was Chrome's, `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. The probe answered 405 with no CORS headers, so the browser never sent the real `initialize`, and the connection failed:
+
+| # | Time (UTC) | HTTP | Origin | Reply |
+| --- | --- | --- | --- | --- |
+| 1 | 2026-12-12T12:48:26Z | OPTIONS | `http://localhost:6274` | 405 (-32000) |
+
+Two consequences follow. A browser-based client cannot reach the probe until the probe answers the preflight itself, which ADR-0001 already says the probe must do. And the only `Origin` the probe has seen is a local development address, so there is no observed public origin to put in an allowlist yet.
+
+In Via Proxy mode, the same Inspector sent no `Origin` and no `OPTIONS`, because its Node.js proxy made the requests (`User-Agent: node-fetch`).
+
+The Inspector showed a banner during the run: "MCP Inspector v1 is deprecated" and "v1 receives security fixes only". Inspector 2.x makes every request from its Node.js server, so the one released browser client found that calls a server from the browser itself is a version being phased out.
 
 ## Proxy identity
 
-TODO (owner run): the `clientInfo` name the probe saw when `mcp-remote` forwarded for another client, and whether it was the proxy's or the end client's.
+In Via Proxy mode, MCP Inspector 1.0.6's Node.js proxy forwarded the browser page's messages. The probe saw the end client's `clientInfo` name, `inspector-client`, but the proxy's `User-Agent`, `node-fetch`. The name `inspector-client` appears in the browser bundle of `@modelcontextprotocol/inspector-client@1.0.6` (`dist/assets/index-CMQjLqo6.js`), not in `@modelcontextprotocol/inspector-server@1.0.6`, which fits a proxy that forwards messages unchanged.
+
+TODO (owner run): `mcp-remote` forwarding for another client.
 
 ## Identity cases
 
 ### SDK default names
 
-No tested client sent an SDK default name. Cursor 3.34.14 sent `clientInfo.version` `1.0.0`, which does not match its app version; the app version appears only in its `User-Agent`, `Cursor/3.34.14 (darwin arm64)`. So for Cursor, `clientInfo.version` cannot tell two app versions apart, and canimcp's history would need the `User-Agent` for that.
-
-TODO (owner run): the browser-based client.
+No tested client sent an SDK default name. MCP Inspector's `clientInfo.version`, `1.0.6`, does match its release. Cursor 3.34.14 sent `clientInfo.version` `1.0.0`, which does not match its app version; the app version appears only in its `User-Agent`, `Cursor/3.34.14 (darwin arm64)`. So for Cursor, `clientInfo.version` cannot tell two app versions apart, and canimcp's history would need the `User-Agent` for that.
 
 ### The same client at two versions
 
@@ -86,9 +98,7 @@ TODO (owner run)
 
 Claude Code 2.1.333 stayed modern from its first request: it never sent a legacy `initialize`. This run cannot show whether it would fall back to `initialize` against a legacy-only server, because the probe answered `server/discover`. If it can fall back, it is a dual-era client whose legacy declaration the probe never sees.
 
-Cursor 3.34.14 sent a legacy `initialize` with `2025-11-25` and never tried `server/discover`, so it is not dual-era against this probe. The probe sees its full legacy declaration.
-
-TODO (owner run): the browser-based client.
+Cursor 3.34.14 and MCP Inspector 1.0.6 (Via Proxy) both sent a legacy `initialize` with `2025-11-25` and never tried `server/discover`, so neither is dual-era against this probe. The probe sees their full legacy declarations.
 
 ## clientInfo names
 
@@ -96,13 +106,13 @@ TODO (owner run): the browser-based client.
 
 `claude-code` and `cursor-vscode` matched canimcp's `claude-code` and `cursor-vscode` records by their exact `clientInfo_name`, so neither needs an alias.
 
-TODO (owner run): the browser-based client.
+`inspector-client` matched no canimcp record, not even by slug. canimcp has no MCP Inspector record at commit `1a5e80c`, so this name needs either a new client record or an alias.
 
 ### Names the owner agrees may appear in the sample report
 
 The owner agreed on 2026-12-12 that Claude Code and Cursor may be named in the sample report.
 
-TODO (owner run): the browser-based client.
+TODO (owner run): whether MCP Inspector may be named.
 
 ## Commands run and manual steps
 
@@ -117,5 +127,11 @@ Each entry is noted as run once.
 | Start the Worker for Cursor | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-cursor-3.34.14.log` | once |
 | Connect Cursor and call the tool | Cursor 3.34.14 given the `probe` server at `http://localhost:8787/mcp` in an `mcp.json`, as the runbook's Cursor section describes, then its agent asked to call `spike_echo` | once |
 | Summarise | `node scripts/field-summary.ts .tmp/field-cursor-3.34.14.log --canimcp <canimcp checkout>` | once |
+| Start the Inspector | `npx @modelcontextprotocol/inspector@1.0.6`, then the printed URL opened in Chrome | once |
+| Start the Worker for Direct mode | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-1.0.6.log` | once |
+| Connect in Direct mode | Transport Type set to Streamable HTTP, URL `http://localhost:8787/mcp`, Connection Type Direct, then Connect; the connection failed after the preflight | once |
+| Start the Worker for Via Proxy mode | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-1.0.6-proxy.log` | once |
+| Connect Via Proxy and call the tool | Connection Type Via Proxy, then Connect, then `spike_echo` run from the Tools tab | once |
+| Summarise | `node scripts/field-summary.ts <each Inspector log> --canimcp <canimcp checkout>` | once per log |
 
-TODO (owner run): the other clients.
+TODO (owner run): `mcp-remote` and the same client at two versions.
