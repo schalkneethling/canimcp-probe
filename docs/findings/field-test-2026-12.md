@@ -2,7 +2,7 @@
 
 Issue: schalkneethling/canimcp-probe#2. The issue names this file `field-test-2026-10.md`, but the runs happen in December 2026, so the file carries that date.
 
-**Status: in progress.** Claude Code 2.1.333, Cursor 3.34.14 and MCP Inspector 1.0.6 (Direct and Via Proxy) have been run. Every cell that still reads `TODO (owner run)` waits for a client the owner has not run yet, following [`field-test-runbook.md`](field-test-runbook.md).
+**Status: in progress.** Claude Code 2.1.333, Cursor 3.34.14, MCP Inspector 1.0.6 (Direct and Via Proxy) and `mcp-remote` 0.18.3 in front of Cursor have been run. Every cell that still reads `TODO (owner run)` waits for a client the owner has not run yet, following [`field-test-runbook.md`](field-test-runbook.md).
 
 ## Summary
 
@@ -18,6 +18,7 @@ Each client ran against the scratch Worker from spike #1 on the owner's machine,
 | Cursor | 3.34.14 | desktop | 2026-12-12 | `.tmp/field-cursor-3.34.14.log` |
 | MCP Inspector, Direct mode | 1.0.6 | browser-based (Chrome) | 2026-12-12 | `.tmp/field-inspector-1.0.6.log` |
 | MCP Inspector, Via Proxy mode | 1.0.6 | browser UI, Node.js proxy | 2026-12-12 | `.tmp/field-inspector-1.0.6-proxy.log` |
+| `mcp-remote` in front of Cursor | 0.18.3, Cursor 3.34.14 | stdio-to-HTTP proxy | 2026-12-12 | `.tmp/field-mcp-remote-0.18.3-cursor.log` |
 
 The Claude Code log also holds one `OPTIONS` request from `curl/8.7.1`, which was the runbook's sanity check, not a client. It is left out of every table here.
 
@@ -82,13 +83,28 @@ The Inspector showed a banner during the run: "MCP Inspector v1 is deprecated" a
 
 In Via Proxy mode, MCP Inspector 1.0.6's Node.js proxy forwarded the browser page's messages. The probe saw the end client's `clientInfo` name, `inspector-client`, but the proxy's `User-Agent`, `node-fetch`. The name `inspector-client` appears in the browser bundle of `@modelcontextprotocol/inspector-client@1.0.6` (`dist/assets/index-CMQjLqo6.js`), not in `@modelcontextprotocol/inspector-server@1.0.6`, which fits a proxy that forwards messages unchanged.
 
-TODO (owner run): `mcp-remote` forwarding for another client.
+`mcp-remote` 0.18.3 does neither of the two simple things. It forwards Cursor's `clientInfo` but rewrites the name, so the probe saw `cursor-vscode (via mcp-remote 0.18.3)`: the end client's name with the proxy's name and version appended. It kept Cursor's `clientInfo.version` (`1.0.0`) and Cursor's capabilities unchanged, and sent its own `User-Agent`, `undici`.
+
+Before each real session, `mcp-remote` also opened a separate connection of its own, with `clientInfo` `{"name":"mcp-remote-fallback-test","version":"0.0.0"}` and empty capabilities. It sent `initialize` and `notifications/initialized`, tried a GET stream, and never called a tool. This happened once per start: the owner restarted Cursor during the run, and both starts show it.
+
+| # | Time (UTC) | HTTP | `clientInfo` name | Session id | Reply |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 12:54:32 | GET | absent | absent | 405 |
+| 2 | 12:54:33 | POST `initialize` | `mcp-remote-fallback-test` | minted `93ff0362…` | 200 |
+| 3 | 12:54:33 | POST `notifications/initialized` | absent | `93ff0362…` | 202 |
+| 4 | 12:54:33 | POST `initialize` | `cursor-vscode (via mcp-remote 0.18.3)` | minted `debd05e6…` | 200 |
+| 5 | 12:54:33 | POST `tools/list` | absent | `debd05e6…` | 200 |
+| 6 | 12:55:02 | POST `tools/call` | absent | `debd05e6…` | 200 |
+
+The table is shortened to the requests that matter; the log also holds GET requests answered 405, some with no session id or protocol version, from `User-Agent` `undici` and `node`. The log alone does not show which part of `mcp-remote` sent those.
+
+Two consequences follow for canimcp. First, a proxied client arrives under a name that matches no record: `cursor-vscode (via mcp-remote 0.18.3)` slugifies to `cursor-vscode-via-mcp-remote-0.18.3`, not `cursor-vscode`. Stripping a trailing ` (via mcp-remote <version>)` would recover the end client. Second, `mcp-remote-fallback-test` is a connectivity check, not a client, so the probe or canimcp has to ignore it rather than record it as a client that supports nothing.
 
 ## Identity cases
 
 ### SDK default names
 
-No tested client sent an SDK default name. MCP Inspector's `clientInfo.version`, `1.0.6`, does match its release. Cursor 3.34.14 sent `clientInfo.version` `1.0.0`, which does not match its app version; the app version appears only in its `User-Agent`, `Cursor/3.34.14 (darwin arm64)`. So for Cursor, `clientInfo.version` cannot tell two app versions apart, and canimcp's history would need the `User-Agent` for that.
+No tested client sent an SDK default name. The nearest case is `mcp-remote`'s own connectivity check, `mcp-remote-fallback-test` at version `0.0.0`, described under Proxy identity. MCP Inspector's `clientInfo.version`, `1.0.6`, does match its release. Cursor 3.34.14 sent `clientInfo.version` `1.0.0`, which does not match its app version; the app version appears only in its `User-Agent`, `Cursor/3.34.14 (darwin arm64)`. So for Cursor, `clientInfo.version` cannot tell two app versions apart, and canimcp's history would need the `User-Agent` for that.
 
 ### The same client at two versions
 
@@ -107,6 +123,10 @@ Cursor 3.34.14 and MCP Inspector 1.0.6 (Via Proxy) both sent a legacy `initializ
 `claude-code` and `cursor-vscode` matched canimcp's `claude-code` and `cursor-vscode` records by their exact `clientInfo_name`, so neither needs an alias.
 
 `inspector-client` matched no canimcp record, not even by slug. canimcp has no MCP Inspector record at commit `1a5e80c`, so this name needs either a new client record or an alias.
+
+`cursor-vscode (via mcp-remote 0.18.3)` matched nothing either. It is Cursor behind `mcp-remote`, so it needs the suffix rule described under Proxy identity rather than an alias per version.
+
+`mcp-remote-fallback-test` matched nothing, and it should not get a record or an alias, because it is `mcp-remote`'s connectivity check, not a client.
 
 ### Names the owner agrees may appear in the sample report
 
@@ -131,5 +151,9 @@ Each entry is noted as run once.
 | Start the Worker for Via Proxy mode | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-inspector-1.0.6-proxy.log` | once |
 | Connect Via Proxy and call the tool | Connection Type Via Proxy, then Connect, then `spike_echo` run from the Tools tab | once |
 | Summarise | `node scripts/field-summary.ts <each Inspector log> --canimcp <canimcp checkout>` | once per log |
+| Start the Worker for `mcp-remote` | `npx wrangler dev --local --var FIELD_LOG:1 2>&1 \| tee .tmp/field-mcp-remote-0.18.3-cursor.log` | once |
+| Point Cursor at `mcp-remote` | the `probe` entry in the throwaway folder's `.cursor/mcp.json` replaced with `probe-via-mcp-remote`, command `npx`, args `["mcp-remote@0.18.3", "http://localhost:8787/mcp", "--allow-http", "--transport", "http-only"]` | once |
+| Call the tool through `mcp-remote` | Cursor restarted, then its agent asked to call `spike_echo` | twice: once, then again after the owner closed and reopened Cursor |
+| Summarise | `node scripts/field-summary.ts .tmp/field-mcp-remote-0.18.3-cursor.log --canimcp <canimcp checkout>` | once |
 
-TODO (owner run): `mcp-remote` and the same client at two versions.
+TODO (owner run): the same client at two versions (MCP Inspector 1.0.9).
