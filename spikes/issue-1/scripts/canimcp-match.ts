@@ -47,6 +47,11 @@ export function matchClient(name: string, clients: readonly CanimcpClient[]): Ca
   return null;
 }
 
+/** Raised when --canimcp does not point at a canimcp checkout. */
+export class CanimcpCheckoutError extends Error {
+  override name = "CanimcpCheckoutError";
+}
+
 /** Reads the two matching fields from one data/clients/*.yaml file. */
 export function parseCanimcpClient(yamlText: string): CanimcpClient | null {
   const value: unknown = parse(yamlText);
@@ -67,10 +72,15 @@ export function parseCanimcpClient(yamlText: string): CanimcpClient | null {
 export async function loadCanimcpClients(
   checkout: string,
 ): Promise<{ clients: CanimcpClient[]; source: string }> {
-  const { readdirSync, readFileSync } = await import("node:fs");
+  const { existsSync, readdirSync, readFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { execFileSync } = await import("node:child_process");
   const directory = join(checkout, "data", "clients");
+  if (!existsSync(directory)) {
+    throw new CanimcpCheckoutError(
+      `${directory} does not exist; is ${checkout} a canimcp checkout?`,
+    );
+  }
   const clients = readdirSync(directory)
     .filter((file) => file.endsWith(".yaml"))
     .sort()

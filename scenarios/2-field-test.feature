@@ -7,8 +7,8 @@
 # the summary script (test/field-summary.test.ts).
 #
 # The commands for a run are in docs/findings/field-test-runbook.md. The
-# results go in docs/findings/field-test-2026-11.md (the issue names 2026-10,
-# but the run happens in November 2026).
+# results go in docs/findings/field-test-2026-12.md (the issue names 2026-10,
+# but the runs happen in December 2026).
 
 Feature: Field test with released MCP clients
   The owner points real released clients at the scratch Worker from issue #1,
@@ -56,7 +56,7 @@ Feature: Field test with released MCP clients
     And every absent value is the word "absent"
     And each client's requests are listed in order with timestamps to the second
 
-  # Manual (owner run). Check: open docs/findings/field-test-2026-11.md and
+  # Manual (owner run). Check: open docs/findings/field-test-2026-12.md and
   # confirm every one of the three rows has no cell that is blank or "TODO".
   # Run the commands in the runbook once per client and paste the output of
   # field-summary.ts.

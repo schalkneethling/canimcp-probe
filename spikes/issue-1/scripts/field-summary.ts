@@ -1,5 +1,5 @@
 // Summarises a field-test log (issue #2) as Markdown that can be pasted into
-// docs/findings/field-test-2026-11.md.
+// docs/findings/field-test-2026-12.md.
 //
 // Usage: node scripts/field-summary.ts <log-file> [--canimcp <path-to-canimcp-checkout>]
 //
@@ -12,7 +12,12 @@
 // lines (src/field-log.ts) and ignores everything else in the file.
 import type { ProbeRecord } from "../src/probe.ts";
 import { FIELD_LOG_MARKER } from "../src/field-log.ts";
-import { loadCanimcpClients, matchClient, type CanimcpClient } from "./canimcp-match.ts";
+import {
+  CanimcpCheckoutError,
+  loadCanimcpClients,
+  matchClient,
+  type CanimcpClient,
+} from "./canimcp-match.ts";
 
 /** One field-log line. The record fields come from ProbeRecord so the two cannot drift apart. */
 export type FieldEntry = Pick<ProbeRecord, "headers" | "declared" | "classification" | "reply"> & {
@@ -418,8 +423,16 @@ async function main(argv: readonly string[]): Promise<number> {
     );
     return 2;
   }
-  const canimcp =
-    values.canimcp === undefined ? undefined : await loadCanimcpClients(values.canimcp);
+  let canimcp: CanimcpData | undefined;
+  if (values.canimcp !== undefined) {
+    try {
+      canimcp = await loadCanimcpClients(values.canimcp);
+    } catch (error) {
+      if (!(error instanceof CanimcpCheckoutError)) throw error;
+      console.error(error.message);
+      return 2;
+    }
+  }
   // Loaded here, not at the top, so the pure functions above can also be
   // imported by the Vitest tests that run inside workerd.
   const { readFileSync } = await import("node:fs");

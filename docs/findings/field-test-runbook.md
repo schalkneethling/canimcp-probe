@@ -2,7 +2,7 @@
 
 This runbook gets a real MCP client talking to the scratch Worker on your machine and turns the Worker's log into a findings table. Nothing is deployed, and nothing leaves your machine except what each client sends to `localhost`.
 
-It covers four client setups (Claude Code, Cursor, MCP Inspector, `mcp-remote`), the same client at two versions, and the summary script. Write the results into [`field-test-2026-11.md`](field-test-2026-11.md).
+It covers four client setups (Claude Code, Cursor, MCP Inspector, `mcp-remote`), the same client at two versions, and the summary script. Write the results into [`field-test-2026-12.md`](field-test-2026-12.md).
 
 ## What the Worker logs
 
@@ -170,7 +170,7 @@ node scripts/field-summary.ts .tmp/field-claude-code-<version>.log --canimcp ../
 
 The script reads `id` and `clientInfo_name` from every `data/clients/*.yaml` file and matches each name the way canimcp's own conformance import does: exact `clientInfo_name`, then `id`, then the slugified name (`scripts/canimcp-match.ts` cites the canimcp source). It prints the canimcp commit it compared against, a table of how each name matched, and a "Names that need an alias" list. A name that matches only by slug is in that list, because the issue asks for every name that does not match a `clientInfo_name` or `id` exactly.
 
-`node` runs the `.ts` file directly, so there is no build step (Node v26.13.1 was used for the spike). The script prints Markdown: a summary table with one row per client sequence and every per-client fact, one request-by-request table per sequence with timestamps to the second, and the list of `clientInfo` names seen. Paste those into `field-test-2026-11.md`. To pipe a run straight into a file, redirect it: `node scripts/field-summary.ts .tmp/<log> > .tmp/<log>.md`.
+`node` runs the `.ts` file directly, so there is no build step (Node v26.13.1 was used for the spike). The script prints Markdown: a summary table with one row per client sequence and every per-client fact, one request-by-request table per sequence with timestamps to the second, and the list of `clientInfo` names seen. Paste those into `field-test-2026-12.md`. To pipe a run straight into a file, redirect it: `node scripts/field-summary.ts .tmp/<log> > .tmp/<log>.md`.
 
 How the script groups requests: by `Mcp-Session-Id` (minted by the probe, then echoed), otherwise by user agent plus `clientInfo` name and version, and it starts a new sequence after five minutes of silence. A value the client did not send prints as the word `absent`. Check the output against the log by eye once, because the grouping is a heuristic.
 
