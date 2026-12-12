@@ -63,9 +63,11 @@ Feature: Pilot spec and sample observation report for blues/canimcp#32
     Then it contains no row for logging.message, subscriptions.listen or any tasks.* feature
     And transport.sse is marked reported only
 
-  # Test: test/comment.test.ts > "the drafted comment for blues/canimcp#32".
+  # Manual check: the drafted comment for blues/canimcp#32 is kept outside
+  # this repository, because the owner posts it. Before posting, compare its
+  # questions and recommended defaults with "Questions for Brandon" in the spec.
   Scenario: The drafted comment asks every question with a default
-    Given the drafted comment docs/canimcp-32-comment.md
+    Given the drafted comment for blues/canimcp#32
     Then it lists every question for Brandon from the spec with its recommended default
     And it asks for a yes, no or amendment per question
 

@@ -1,6 +1,6 @@
 # Spec checks for issue #3
 
-Automated checks for the pilot spec ([`docs/pilot-spec.md`](../../docs/pilot-spec.md)), the sample observation report and the drafted comment for blues/canimcp#32. The scenarios they implement are in [`scenarios/3-pilot-spec.feature`](../../scenarios/3-pilot-spec.feature).
+Automated checks for the pilot spec ([`docs/pilot-spec.md`](../../docs/pilot-spec.md)), and the sample observation report. The scenarios they implement are in [`scenarios/3-pilot-spec.feature`](../../scenarios/3-pilot-spec.feature).
 
 ```bash
 npm ci
