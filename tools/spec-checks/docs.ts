@@ -31,6 +31,25 @@ export function numberedItems(text: string): string[] {
     .map((line) => line.replace(/^\d+\. /, ""));
 }
 
+/**
+ * The rows of every Markdown table in `text`, as trimmed cell values, header rows included and
+ * separator rows (`| --- |`) left out. Trimming makes the result independent of the column padding
+ * a formatter adds. Cells are split on `|`, so a cell must not contain a literal pipe.
+ */
+export function tableRows(text: string): string[][] {
+  return text
+    .split("\n")
+    .filter((line) => line.trimStart().startsWith("|"))
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((cell) => cell.trim()),
+    )
+    .filter((cells) => !cells.every((cell) => /^:?-+:?$/.test(cell)));
+}
+
 /** JSON with object keys sorted at every depth, no whitespace. */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;

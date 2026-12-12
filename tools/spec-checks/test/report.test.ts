@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { canonicalJson, readDoc, section } from "../docs.ts";
+import { canonicalJson, readDoc, section, tableRows } from "../docs.ts";
 import { compileReportValidator } from "../report-validator.ts";
 
 type Shape = {
@@ -66,14 +66,12 @@ describe("the sample report", () => {
   // Covers "named in the spec or marked as suppressed". That each shape came
   // from the field test is a manual check against the logs (see the feature file).
   it("names the client behind every shape in the spec, and marks suppressed shapes", () => {
-    const table = section(spec, "The sample report");
+    const rows = tableRows(section(spec, "The sample report"));
     for (const shape of report.shapes) {
-      const row = table.split("\n").find((line) => line.startsWith(`| \`${shape.shape_id}\``));
+      const row = rows.find((cells) => cells[0] === `\`${shape.shape_id}\``);
       expect(row, shape.shape_id).toBeDefined();
       expect(row, shape.shape_id).toContain(
-        shape.clientInfo_suppressed
-          ? "| suppressed |"
-          : `| published (\`${shape.clientInfo_name}\`) |`,
+        shape.clientInfo_suppressed ? "suppressed" : `published (\`${shape.clientInfo_name}\`)`,
       );
     }
   });

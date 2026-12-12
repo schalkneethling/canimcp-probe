@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { firstParagraph, numberedItems, readDoc, section } from "../docs.ts";
+import {
+  canonicalJson,
+  firstParagraph,
+  numberedItems,
+  readDoc,
+  section,
+  tableRows,
+} from "../docs.ts";
 
 const spec = readDoc("pilot-spec.md");
 
@@ -107,10 +114,8 @@ describe("the mapping table", () => {
     .slice(from)
     .split("\n\n")
     .find((block) => block.startsWith("| Protocol fact"));
-  const rows = (tableText ?? "")
-    .split("\n")
-    .slice(2)
-    .map((line) => line.split(" | ").map((cell) => cell.replace(/^\| |\|$/g, "").trim()));
+  // The first row is the header.
+  const rows = tableRows(tableText ?? "").slice(1);
   const features = rows.map((cells) => cells[1] ?? "");
 
   it("is found under its heading", () => {
@@ -165,7 +170,8 @@ describe("the questions for Brandon", () => {
   it("gives every question a recommended default", () => {
     expect(questions.length).toBeGreaterThanOrEqual(12);
     for (const question of questions) {
-      expect(question, question).toMatch(/\*Recommended: /);
+      // Emphasis may be written `*…*` or `_…_`; formatters change one into the other.
+      expect(question, question).toMatch(/[*_]Recommended: /);
     }
   });
 
@@ -190,12 +196,15 @@ describe("the questions for Brandon", () => {
 });
 
 describe("the schema sketch", () => {
-  it("is embedded in the spec exactly as in docs/observation-report.schema.json", () => {
+  // Compares the parsed JSON, not the text, so either copy can be reformatted on its own.
+  it("is embedded in the spec with the same content as docs/observation-report.schema.json", () => {
     const match =
-      /<!-- schema-sketch:start -->\n```json\n([\s\S]*?)\n```\n<!-- schema-sketch:end -->/.exec(
+      /<!-- schema-sketch:start -->\s*```json\n([\s\S]*?)\n```\s*<!-- schema-sketch:end -->/.exec(
         spec,
       );
     expect(match).not.toBeNull();
-    expect(match![1]).toBe(readDoc("observation-report.schema.json").trimEnd());
+    expect(canonicalJson(JSON.parse(match![1]!))).toBe(
+      canonicalJson(JSON.parse(readDoc("observation-report.schema.json"))),
+    );
   });
 });
