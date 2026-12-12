@@ -1,0 +1,624 @@
+{
+  "report_format": "canimcp-probe-observation-report/0.1-sketch",
+  "generated_at": "2026-12-12T16:00:00Z",
+  "observation_window": {
+    "from": "2026-12-12",
+    "to": "2026-12-12"
+  },
+  "producer": {
+    "name": "canimcp-probe",
+    "url": "https://github.com/schalkneethling/canimcp-probe",
+    "commit": "6fcdec1",
+    "environment": "local field test with the issue #1 spike Worker, not the public endpoint"
+  },
+  "data_statement": {
+    "personal_data_stored": "pseudonymous reporter labels only",
+    "details": "docs/pilot-spec.md, section 6: privacy and retention"
+  },
+  "shapes": [
+    {
+      "shape_id": "e8b57466cdae7d71",
+      "clientInfo": {
+        "name": "claude-code",
+        "version": "2.1.333",
+        "title": "Claude Code"
+      },
+      "protocol_revision": "2026-07-28",
+      "era": "modern",
+      "capabilities": {
+        "roots": {
+          "listChanged": true
+        },
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "extensions": {
+          "key_paths": [
+            [
+              "io.modelcontextprotocol/tasks"
+            ]
+          ]
+        }
+      },
+      "methods": {
+        "server/discover": 2,
+        "tools/list": 2,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "request_meta": 5,
+          "protocol_version_header": 5
+        },
+        "session_id_echoed": {
+          "not_applicable": 5
+        },
+        "initialized_notification_sent": {
+          "not_applicable": 5
+        },
+        "get_stream_attempted": {
+          "no": 5
+        },
+        "delete_sent": {
+          "no": 5
+        },
+        "accepts": {
+          "json_and_sse": 5
+        },
+        "origin_header_present": {
+          "no": 5
+        },
+        "options_preflight_first": {
+          "no": 5
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 5,
+      "requests": 5,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 5,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "6cd0b5a4f915dfd6",
+      "clientInfo": {
+        "name": "cursor-vscode",
+        "version": "1.0.0"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {
+        "elicitation": {
+          "form": {}
+        },
+        "roots": {
+          "listChanged": false
+        },
+        "extensions": {
+          "key_paths": [
+            [
+              "io.modelcontextprotocol/ui"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "mimeTypes"
+            ]
+          ]
+        }
+      },
+      "methods": {
+        "initialize": 1,
+        "notifications/initialized": 1,
+        "tools/list": 1,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 1,
+          "protocol_version_header": 1
+        },
+        "session_id_echoed": {
+          "yes": 1
+        },
+        "initialized_notification_sent": {
+          "yes": 1
+        },
+        "get_stream_attempted": {
+          "yes": 1
+        },
+        "delete_sent": {
+          "no": 1
+        },
+        "accepts": {
+          "json_and_sse": 1
+        },
+        "origin_header_present": {
+          "no": 1
+        },
+        "options_preflight_first": {
+          "no": 1
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 1,
+      "requests": 5,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 1,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "18da0ac899a2fb2b",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "1.0.0"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {
+        "elicitation": {
+          "form": {}
+        },
+        "roots": {
+          "listChanged": false
+        },
+        "extensions": {
+          "key_paths": [
+            [
+              "io.modelcontextprotocol/ui"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "mimeTypes"
+            ]
+          ]
+        }
+      },
+      "methods": {
+        "initialize": 2,
+        "notifications/initialized": 2,
+        "tools/list": 2,
+        "tools/call": 2
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 2,
+          "protocol_version_header": 2
+        },
+        "session_id_echoed": {
+          "yes": 2
+        },
+        "initialized_notification_sent": {
+          "yes": 2
+        },
+        "get_stream_attempted": {
+          "yes": 2
+        },
+        "delete_sent": {
+          "no": 2
+        },
+        "accepts": {
+          "json_and_sse": 2
+        },
+        "origin_header_present": {
+          "no": 2
+        },
+        "options_preflight_first": {
+          "no": 2
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 2,
+      "requests": 10,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 2,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "13884ff4ea9d3e00",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "1.0.6"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {
+        "sampling": {},
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        },
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "sampling": {
+              "createMessage": {}
+            },
+            "elicitation": {
+              "create": {}
+            }
+          }
+        }
+      },
+      "methods": {
+        "initialize": 1,
+        "notifications/initialized": 1,
+        "tools/list": 1,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 1,
+          "protocol_version_header": 1
+        },
+        "session_id_echoed": {
+          "yes": 1
+        },
+        "initialized_notification_sent": {
+          "yes": 1
+        },
+        "get_stream_attempted": {
+          "yes": 1
+        },
+        "delete_sent": {
+          "no": 1
+        },
+        "accepts": {
+          "json_and_sse": 1
+        },
+        "origin_header_present": {
+          "no": 1
+        },
+        "options_preflight_first": {
+          "no": 1
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 1,
+      "requests": 5,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 1,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "e767aded99d9f4de",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "1.0.9"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {
+        "sampling": {},
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        },
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "sampling": {
+              "createMessage": {}
+            },
+            "elicitation": {
+              "create": {}
+            }
+          }
+        }
+      },
+      "methods": {
+        "initialize": 1,
+        "notifications/initialized": 1,
+        "tools/list": 1,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 1,
+          "protocol_version_header": 1
+        },
+        "session_id_echoed": {
+          "yes": 1
+        },
+        "initialized_notification_sent": {
+          "yes": 1
+        },
+        "get_stream_attempted": {
+          "yes": 1
+        },
+        "delete_sent": {
+          "no": 1
+        },
+        "accepts": {
+          "json_and_sse": 1
+        },
+        "origin_header_present": {
+          "no": 1
+        },
+        "options_preflight_first": {
+          "no": 1
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 1,
+      "requests": 5,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 1,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "779c2c9759b90f5e",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "2.19.0"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {
+        "sampling": {},
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        },
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "sampling": {
+              "createMessage": {}
+            },
+            "elicitation": {
+              "create": {}
+            }
+          }
+        },
+        "extensions": {
+          "key_paths": [
+            [
+              "io.modelcontextprotocol/tasks"
+            ],
+            [
+              "io.modelcontextprotocol/ui"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "mimeTypes"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "elicitation"
+            ],
+            [
+              "io.modelcontextprotocol/skills"
+            ],
+            [
+              "io.modelcontextprotocol/events"
+            ]
+          ]
+        }
+      },
+      "methods": {
+        "initialize": 1,
+        "notifications/initialized": 1,
+        "tools/list": 1,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 1,
+          "protocol_version_header": 1
+        },
+        "session_id_echoed": {
+          "yes": 1
+        },
+        "initialized_notification_sent": {
+          "yes": 1
+        },
+        "get_stream_attempted": {
+          "yes": 1
+        },
+        "delete_sent": {
+          "no": 1
+        },
+        "accepts": {
+          "json_and_sse": 1
+        },
+        "origin_header_present": {
+          "no": 1
+        },
+        "options_preflight_first": {
+          "no": 1
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 1,
+      "requests": 5,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 1,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "181dcd5ccd18b483",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "2.19.0"
+      },
+      "protocol_revision": "2026-07-28",
+      "era": "modern",
+      "capabilities": {
+        "sampling": {},
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        },
+        "tasks": {
+          "list": {},
+          "cancel": {},
+          "requests": {
+            "sampling": {
+              "createMessage": {}
+            },
+            "elicitation": {
+              "create": {}
+            }
+          }
+        },
+        "extensions": {
+          "key_paths": [
+            [
+              "io.modelcontextprotocol/tasks"
+            ],
+            [
+              "io.modelcontextprotocol/ui"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "mimeTypes"
+            ],
+            [
+              "io.modelcontextprotocol/ui",
+              "elicitation"
+            ],
+            [
+              "io.modelcontextprotocol/skills"
+            ],
+            [
+              "io.modelcontextprotocol/events"
+            ]
+          ]
+        }
+      },
+      "methods": {
+        "server/discover": 1,
+        "tools/list": 2,
+        "tools/call": 1
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "request_meta": 4,
+          "protocol_version_header": 4
+        },
+        "session_id_echoed": {
+          "not_applicable": 4
+        },
+        "initialized_notification_sent": {
+          "not_applicable": 4
+        },
+        "get_stream_attempted": {
+          "no": 4
+        },
+        "delete_sent": {
+          "no": 4
+        },
+        "accepts": {
+          "json_and_sse": 4
+        },
+        "origin_header_present": {
+          "no": 4
+        },
+        "options_preflight_first": {
+          "no": 4
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 4,
+      "requests": 4,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 4,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    },
+    {
+      "shape_id": "4f15f5d3c46ce3e8",
+      "clientInfo": {
+        "clientInfo_suppressed": true,
+        "version": "0.0.0"
+      },
+      "protocol_revision": "2025-11-25",
+      "era": "legacy",
+      "capabilities": {},
+      "methods": {
+        "initialize": 2,
+        "notifications/initialized": 2
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "initialize": 2,
+          "protocol_version_header": 2
+        },
+        "session_id_echoed": {
+          "yes": 2
+        },
+        "initialized_notification_sent": {
+          "yes": 2
+        },
+        "get_stream_attempted": {
+          "yes": 2
+        },
+        "delete_sent": {
+          "no": 2
+        },
+        "accepts": {
+          "json_and_sse": 2
+        },
+        "origin_header_present": {
+          "no": 2
+        },
+        "options_preflight_first": {
+          "no": 2
+        }
+      },
+      "fell_back_from_modern": "unknown",
+      "encounters": 2,
+      "requests": 6,
+      "distinct_reporter_labels": 0,
+      "anonymous_encounters": 2,
+      "days_seen": 1,
+      "first_seen": "2026-12-12",
+      "last_seen": "2026-12-12"
+    }
+  ],
+  "clients": [
+    {
+      "name": "claude-code",
+      "distinct_reporter_labels": 0,
+      "shape_ids": [
+        "e8b57466cdae7d71"
+      ]
+    },
+    {
+      "name": "cursor-vscode",
+      "distinct_reporter_labels": 0,
+      "shape_ids": [
+        "6cd0b5a4f915dfd6"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,423 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/schalkneethling/canimcp-probe/blob/main/docs/observation-report.schema.json",
+  "title": "canimcp-probe observation report (sketch)",
+  "description": "Sketch for the pilot spec (issue #3). Issue #12 turns it into report schema v1. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
+  "type": "object",
+  "required": [
+    "report_format",
+    "generated_at",
+    "observation_window",
+    "producer",
+    "data_statement",
+    "shapes",
+    "clients"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "report_format": {
+      "const": "canimcp-probe-observation-report/0.1-sketch"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "observation_window": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date"
+        },
+        "to": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "required": [
+        "name",
+        "url",
+        "commit",
+        "environment"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "canimcp-probe"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "environment": {
+          "$ref": "#/definitions/shortString"
+        }
+      }
+    },
+    "data_statement": {
+      "type": "object",
+      "required": [
+        "personal_data_stored",
+        "details"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "personal_data_stored": {
+          "const": "pseudonymous reporter labels only"
+        },
+        "details": {
+          "$ref": "#/definitions/shortString"
+        }
+      }
+    },
+    "shapes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/shape"
+      }
+    },
+    "clients": {
+      "type": "array",
+      "description": "One entry per published clientInfo name, across all of its versions, so a consumer can apply the rule that two versions corroborate only when they come from two distinct reporter labels.",
+      "items": {
+        "$ref": "#/definitions/clientSummary"
+      }
+    }
+  },
+  "definitions": {
+    "shortString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "distribution": {
+      "type": "object",
+      "description": "How many encounters had each value. Never a single majority value.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "yesNo": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/distribution"
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "yes",
+              "no",
+              "not_applicable"
+            ]
+          }
+        }
+      ]
+    },
+    "publishedClientInfo": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/shortString"
+        },
+        "version": {
+          "$ref": "#/definitions/shortString"
+        },
+        "title": {
+          "$ref": "#/definitions/shortString"
+        }
+      }
+    },
+    "suppressedClientInfo": {
+      "type": "object",
+      "description": "The name and title are withheld because the name is neither on the known-client allowlist nor seen from two distinct reporter labels. The version stays, so each version is still its own shape.",
+      "required": [
+        "clientInfo_suppressed",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "clientInfo_suppressed": {
+          "const": true
+        },
+        "version": {
+          "$ref": "#/definitions/shortString"
+        }
+      }
+    },
+    "keyPaths": {
+      "type": "object",
+      "description": "Stands in for the value of an `experimental` or `extensions` capability: every key path under it, each as a list of key names from the top. The values themselves are never published.",
+      "required": [
+        "key_paths"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key_paths": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/shortString"
+            }
+          }
+        }
+      }
+    },
+    "truncated": {
+      "type": "object",
+      "description": "Stored when the verbatim capabilities exceed 8 KiB.",
+      "required": [
+        "_truncated",
+        "top_level_keys"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "_truncated": {
+          "const": true
+        },
+        "top_level_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/shortString"
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "description": "The client's declared capabilities as sent, except that `experimental` and `extensions` are replaced by their key paths.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "_truncated": false,
+            "experimental": {
+              "$ref": "#/definitions/keyPaths"
+            },
+            "extensions": {
+              "$ref": "#/definitions/keyPaths"
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/truncated"
+        }
+      ]
+    },
+    "transport": {
+      "type": "object",
+      "description": "Per-encounter transport facts, each given as a count per value. Each fact is a presence or match fact; no header value other than the protocol revision is kept.",
+      "required": [
+        "revision_conveyed_by",
+        "session_id_echoed",
+        "initialized_notification_sent",
+        "get_stream_attempted",
+        "delete_sent",
+        "accepts",
+        "origin_header_present",
+        "options_preflight_first"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "revision_conveyed_by": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/distribution"
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "initialize",
+                  "request_meta",
+                  "protocol_version_header"
+                ]
+              }
+            }
+          ]
+        },
+        "session_id_echoed": {
+          "$ref": "#/definitions/yesNo"
+        },
+        "initialized_notification_sent": {
+          "$ref": "#/definitions/yesNo"
+        },
+        "get_stream_attempted": {
+          "$ref": "#/definitions/yesNo"
+        },
+        "delete_sent": {
+          "$ref": "#/definitions/yesNo"
+        },
+        "accepts": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/distribution"
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "json_and_sse",
+                  "json_only",
+                  "sse_only",
+                  "neither",
+                  "absent"
+                ]
+              }
+            }
+          ]
+        },
+        "origin_header_present": {
+          "$ref": "#/definitions/yesNo"
+        },
+        "options_preflight_first": {
+          "$ref": "#/definitions/yesNo"
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "required": [
+        "shape_id",
+        "clientInfo",
+        "protocol_revision",
+        "era",
+        "capabilities",
+        "methods",
+        "transport",
+        "fell_back_from_modern",
+        "encounters",
+        "requests",
+        "distinct_reporter_labels",
+        "anonymous_encounters",
+        "days_seen",
+        "first_seen",
+        "last_seen"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "shape_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "First 16 hex characters of the SHA-256 of the shape's published fields (clientInfo as published, protocol_revision, era, capabilities) as canonical JSON, so it never hashes a suppressed name."
+        },
+        "clientInfo": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/publishedClientInfo"
+            },
+            {
+              "$ref": "#/definitions/suppressedClientInfo"
+            }
+          ]
+        },
+        "protocol_revision": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "era": {
+          "enum": [
+            "legacy",
+            "modern"
+          ]
+        },
+        "capabilities": {
+          "$ref": "#/definitions/capabilities"
+        },
+        "methods": {
+          "$ref": "#/definitions/distribution",
+          "description": "How many requests carried each JSON-RPC method."
+        },
+        "transport": {
+          "$ref": "#/definitions/transport"
+        },
+        "fell_back_from_modern": {
+          "enum": [
+            "yes",
+            "unknown"
+          ],
+          "description": "yes when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never no."
+        },
+        "encounters": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A legacy session, or one modern request."
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "distinct_reporter_labels": {
+          "$ref": "#/definitions/count"
+        },
+        "anonymous_encounters": {
+          "$ref": "#/definitions/count"
+        },
+        "days_seen": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "first_seen": {
+          "$ref": "#/definitions/date"
+        },
+        "last_seen": {
+          "$ref": "#/definitions/date"
+        }
+      }
+    },
+    "clientSummary": {
+      "type": "object",
+      "required": [
+        "name",
+        "distinct_reporter_labels",
+        "shape_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/shortString"
+        },
+        "distinct_reporter_labels": {
+          "$ref": "#/definitions/count"
+        },
+        "shape_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        }
+      }
+    }
+  }
+}

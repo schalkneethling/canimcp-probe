@@ -1,0 +1,18 @@
+{
+  "name": "canimcp-probe-spec-checks",
+  "private": true,
+  "description": "Checks for issue #3: validates the sample observation report against the schema sketch and checks the pilot spec and the drafted canimcp#32 comment against the acceptance criteria.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "validate": "node validate-report.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}
