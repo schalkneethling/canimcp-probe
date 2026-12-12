@@ -84,7 +84,7 @@ Two consequences follow. A browser-based client cannot reach the probe until the
 
 In Via Proxy mode, the same Inspector sent no `Origin` and no `OPTIONS`, because its Node.js proxy made the requests (`User-Agent: node-fetch`).
 
-The Inspector showed a banner during the run: "MCP Inspector v1 is deprecated" and "v1 receives security fixes only". Inspector 2.x makes every request from its Node.js server, so the one released browser client found that calls a server from the browser itself is a version being phased out.
+Inspector 1.0.6 showed a banner during the run: "MCP Inspector v1 is deprecated" and "v1 receives security fixes only". The 1.0.9 banner adds a date: v1 "reaches end of life on January 1, 2027", after which it gets no fixes at all. Inspector 2.x makes every request from its Node.js server. So the one released browser client found that calls a server from the browser itself stops being maintained in under three weeks, and the probe should not plan its origin policy around it.
 
 ## Proxy identity
 
