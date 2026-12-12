@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "profile": "default",
+  "integrations": [
+    "editorconfig",
+    "knip",
+    "html-validate",
+    "varlock",
+    "github-repository-controls",
+    "stryker",
+    "stylelint",
+    "stylelint-standard",
+    "stylelint-order",
+    "stylelint-baseline",
+    "stylelint-logical-css",
+    "css-property-type-validator"
+  ],
+  "files": [
+    ".editorconfig",
+    ".stylelintrc.json",
+    ".htmlvalidate.json",
+    ".htmlvalidateignore",
+    "scripts/lint-html.mjs",
+    "knip.json",
+    "stryker.config.json",
+    ".github/repository-controls.json",
+    ".github/dependabot.yml",
+    "scripts/repository-controls.mjs",
+    "docs/repository-controls.md"
+  ],
+  "managedFiles": [
+    {
+      "path": ".editorconfig",
+      "hash": "3a15156"
+    },
+    {
+      "path": ".stylelintrc.json",
+      "hash": "6ef4dcf"
+    },
+    {
+      "path": ".htmlvalidate.json",
+      "hash": "a3de4ea"
+    },
+    {
+      "path": ".htmlvalidateignore",
+      "hash": "92d2115"
+    },
+    {
+      "path": "scripts/lint-html.mjs",
+      "hash": "0575954"
+    },
+    {
+      "path": "knip.json",
+      "hash": "f88e48a"
+    },
+    {
+      "path": "stryker.config.json",
+      "hash": "3282388"
+    },
+    {
+      "path": ".github/repository-controls.json",
+      "hash": "71648c9"
+    },
+    {
+      "path": ".github/dependabot.yml",
+      "hash": "233b886"
+    },
+    {
+      "path": "scripts/repository-controls.mjs",
+      "hash": "14cf582"
+    },
+    {
+      "path": "docs/repository-controls.md",
+      "hash": "0252330"
+    }
+  ],
+  "aiArtifacts": [
+    {
+      "type": "skill",
+      "name": "calavera",
+      "source": "skill-calavera",
+      "path": ".agents/skills/calavera",
+      "hash": "a7cecb0"
+    },
+    {
+      "type": "skill",
+      "name": "css-tokens",
+      "source": "skill-css-tokens",
+      "path": ".agents/skills/css-tokens",
+      "hash": "685a645"
+    },
+    {
+      "type": "skill",
+      "name": "frontend-engineering",
+      "source": "skill-frontend-engineering",
+      "path": ".agents/skills/frontend-engineering",
+      "hash": "c4b98ee"
+    },
+    {
+      "type": "skill",
+      "name": "frontend-security",
+      "source": "skill-frontend-security",
+      "path": ".agents/skills/frontend-security",
+      "hash": "d96b494"
+    },
+    {
+      "type": "skill",
+      "name": "frontend-testing",
+      "source": "skill-frontend-testing",
+      "path": ".agents/skills/frontend-testing",
+      "hash": "6a9da71"
+    },
+    {
+      "type": "skill",
+      "name": "more-secure-dependabot-config",
+      "source": "skill-more-secure-dependabot-config",
+      "path": ".agents/skills/more-secure-dependabot-config",
+      "hash": "43c7f11"
+    },
+    {
+      "type": "skill",
+      "name": "npm-publishing-best-practices",
+      "source": "skill-npm-publishing-best-practices",
+      "path": ".agents/skills/npm-publishing-best-practices",
+      "hash": "03f225a"
+    },
+    {
+      "type": "skill",
+      "name": "npm-trusted-publishing-github-workflow",
+      "source": "skill-npm-trusted-publishing-github-workflow",
+      "path": ".agents/skills/npm-trusted-publishing-github-workflow",
+      "hash": "641b800"
+    },
+    {
+      "type": "skill",
+      "name": "protected-branch-guard",
+      "source": "skill-protected-branch-guard",
+      "path": ".agents/skills/protected-branch-guard",
+      "hash": "ae66f6a"
+    },
+    {
+      "type": "skill",
+      "name": "release-with-confidence",
+      "source": "skill-release-with-confidence",
+      "path": ".agents/skills/release-with-confidence",
+      "hash": "e3f06c1"
+    },
+    {
+      "type": "hook",
+      "name": "auto-approve-safe-commands",
+      "source": "hook-auto-approve-safe-commands",
+      "target": "claude-code",
+      "path": ".agents/hooks/claude-code/auto-approve-safe-commands.mjs",
+      "hash": "7ccaff0"
+    },
+    {
+      "type": "hook",
+      "name": "auto-approve-safe-commands",
+      "source": "hook-auto-approve-safe-commands",
+      "target": "claude-code",
+      "path": ".agents/hooks/claude-code/auto-approve-safe-commands.settings-fragment.json",
+      "hash": "2205c90"
+    },
+    {
+      "type": "hook",
+      "name": "block-dangerous-commands",
+      "source": "hook-block-dangerous-commands",
+      "target": "claude-code",
+      "path": ".agents/hooks/claude-code/block-dangerous-commands.mjs",
+      "hash": "12ea138"
+    },
+    {
+      "type": "hook",
+      "name": "block-dangerous-commands",
+      "source": "hook-block-dangerous-commands",
+      "target": "claude-code",
+      "path": ".agents/hooks/claude-code/block-dangerous-commands.settings-fragment.json",
+      "hash": "78bc506"
+    },
+    {
+      "type": "agent",
+      "name": "technical-devils-advocate",
+      "source": "agent-technical-devils-advocate",
+      "target": "claude-code",
+      "path": ".agents/agents/claude-code/technical-devils-advocate.md",
+      "hash": "4737cee"
+    }
+  ],
+  "aiWiring": [
+    {
+      "artifact": "skill-protected-branch-guard",
+      "viteHooks": {
+        "pre-commit": "node .agents/skills/protected-branch-guard/scripts/guard.mjs commit main",
+        "prepare-commit-msg": "node .agents/skills/protected-branch-guard/scripts/guard.mjs commit main",
+        "pre-push": "node .agents/skills/protected-branch-guard/scripts/guard.mjs pre-push main"
+      },
+      "claudeCode": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"$CLAUDE_PROJECT_DIR/.agents/skills/protected-branch-guard/scripts/guard.mjs\" session-start main",
+                "timeout": 10
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"$CLAUDE_PROJECT_DIR/.agents/skills/protected-branch-guard/scripts/guard.mjs\" claude-pre-tool-use main",
+                "timeout": 10
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "gitignoreBlocks": [
+    {
+      "integration": "stryker",
+      "lines": [
+        ".stryker-tmp/",
+        "reports/mutation/"
+      ]
+    },
+    {
+      "integration": "artifact-cache",
+      "lines": [
+        ".calavera/cache/",
+        ".calavera/artifact-transaction.lock",
+        ".calavera/artifact-transaction.lock.*.tmp",
+        ".calavera/artifact-transaction.lock.*.takeover",
+        ".calavera/apply-plan.json",
+        ".calavera/apply-plan.json.*.tmp"
+      ]
+    }
+  ],
+  "packageScripts": {
+    "lint:styles": {
+      "owner": "calavera",
+      "calaveraValue": "stylelint \"**/*.{css,scss}\" --allow-empty-input"
+    },
+    "lint:styles:fix": {
+      "owner": "calavera",
+      "calaveraValue": "stylelint \"**/*.{css,scss}\" --allow-empty-input --fix"
+    },
+    "knip": {
+      "owner": "calavera",
+      "calaveraValue": "knip"
+    },
+    "lint:html": {
+      "owner": "calavera",
+      "calaveraValue": "node scripts/lint-html.mjs \"**/*.html\""
+    },
+    "env:load": {
+      "owner": "calavera",
+      "calaveraValue": "varlock load"
+    },
+    "test:mutation": {
+      "owner": "calavera",
+      "calaveraValue": "stryker run"
+    },
+    "repo:controls:check": {
+      "owner": "calavera",
+      "calaveraValue": "node scripts/repository-controls.mjs"
+    },
+    "repo:controls:apply": {
+      "owner": "calavera",
+      "calaveraValue": "node scripts/repository-controls.mjs --apply"
+    },
+    "quality": {
+      "owner": "calavera",
+      "calaveraValue": "vp check && vp test --passWithNoTests && pnpm lint:styles && pnpm lint:html && pnpm knip && pnpm env:load"
+    }
+  }
+}

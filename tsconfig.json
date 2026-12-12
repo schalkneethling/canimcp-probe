@@ -1,0 +1,26 @@
+{
+  // Worker settings from the spike (spikes/issue-1/tsconfig.json): the Workers runtime has no
+  // DOM, so `lib` stops at ES2024 and the runtime's globals come from worker-configuration.d.ts,
+  // which `wrangler types` generates on install (the `prepare` script).
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "types": ["./worker-configuration.d.ts", "node"],
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "test", "vite.config.ts", "worker-configuration.d.ts"]
+}

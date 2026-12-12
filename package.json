@@ -1,0 +1,49 @@
+{
+  "name": "canimcp-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A passive public MCP endpoint that records what MCP clients declare, as evidence for canimcp.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/schalkneethling/canimcp-probe.git"
+  },
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config && wrangler types",
+    "types": "wrangler types",
+    "lint:styles": "stylelint \"**/*.{css,scss}\" --allow-empty-input",
+    "lint:styles:fix": "stylelint \"**/*.{css,scss}\" --allow-empty-input --fix",
+    "knip": "knip",
+    "lint:html": "node scripts/lint-html.mjs \"**/*.html\"",
+    "env:load": "varlock load",
+    "test:mutation": "stryker run",
+    "repo:controls:check": "node scripts/repository-controls.mjs",
+    "repo:controls:apply": "node scripts/repository-controls.mjs --apply",
+    "quality": "vp check && vp test --passWithNoTests && pnpm lint:styles && pnpm lint:html && pnpm knip && pnpm env:load"
+  },
+  "devDependencies": {
+    "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "26.6.6",
+    "html-validate": "^11.28.0",
+    "knip": "^6.55.0",
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard": "^41.1.0",
+    "stylelint-order": "^9.0.0",
+    "stylelint-plugin-logical-css": "^2.1.1",
+    "stylelint-plugin-use-baseline": "^1.5.0",
+    "typescript": "~7.0.2",
+    "varlock": "^1.26.0",
+    "vite-plus": "catalog:",
+    "wrangler": "4.160.1"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  }
+}
