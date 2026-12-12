@@ -139,8 +139,28 @@ describe("the schema sketch", () => {
 
   it("accepts capabilities stored as the truncation marker with the top-level keys", () => {
     const changed = structuredClone(report);
-    firstShape(changed)["capabilities"] = { _truncated: true, keys: ["roots", "elicitation"] };
+    firstShape(changed)["capabilities"] = {
+      _truncated: true,
+      keys: ["roots", "elicitation"],
+      keys_complete: false,
+    };
     expect(validate(changed), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("rejects a truncation marker that does not say whether its key list is complete", () => {
+    const changed = structuredClone(report);
+    firstShape(changed)["capabilities"] = { _truncated: true, keys: ["roots"] };
+    expect(validate(changed)).toBe(false);
+  });
+
+  it("rejects a key longer than 200 characters in the truncation marker's key list", () => {
+    const changed = structuredClone(report);
+    firstShape(changed)["capabilities"] = {
+      _truncated: true,
+      keys: ["k".repeat(201)],
+      keys_complete: true,
+    };
+    expect(validate(changed)).toBe(false);
   });
 
   it("rejects an extensions value published verbatim instead of as key paths", () => {

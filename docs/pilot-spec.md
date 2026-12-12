@@ -95,7 +95,7 @@ The `tasks` extension produces nothing, by the restraint above. None of these ce
 
 A single observation can move a cell from `unknown` to a reported state, shown with a distinct label. Promotion to a canonical `yes` needs the corroboration above. Brandon suggested that two client versions could also count. The recommendation here is narrower: two versions corroborate only when they come from two distinct reporter labels, because one person running two versions is still one source. Otherwise a maintainer reviews.
 
-The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell that follows from the shape's own fields: its era and its declared capabilities. A cell that follows from a method, such as `tools.list` from a `tools/list` call, needs more, because two labels can send the same shape while only one of them calls `tools/list`. So each method in a shape carries its own `reporters` count, and a method-derived cell is corroborated by that count, not the shape's. `transport.streamable_http` needs neither, because every encounter begins with a POST. Across shapes the report cannot prove two labels: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more, counted per method for a method-derived cell. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
+The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell that follows from the shape's own fields: its era and its declared capabilities. A cell that follows from a method, such as `tools.list` from a `tools/list` call, needs more, because two labels can send the same shape while only one of them calls `tools/list`. So each method in a shape carries its own `reporters` count, and a method-derived cell is corroborated by that count, not the shape's. `transport.streamable_http` needs neither, because every encounter begins with a POST. For example, if two labels send identical declarations and only the first calls `tools/call` twice, the shape has `reporters: 2`, but `tools/call` has `requests: 2` and `reporters: 1`, so `tools.call` is not promoted; repeated calls from one label never count as a second reporter. Across shapes the report cannot prove two labels: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more, counted per method for a method-derived cell. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
 
 ### What a reporter label is
 
@@ -164,7 +164,7 @@ Recorded for each observation:
 - a random observation id
 - the session id the probe minted, used as the encounter id that joins a legacy session's requests
 Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.
-Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys.
+Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.
 ```
 
 ### What is never recorded
@@ -430,10 +430,11 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "truncatedCapabilities": {
       "type": "object",
-      "description": "Stored when the verbatim capabilities exceed 8 KiB.",
+      "description": "Stored when the verbatim capabilities exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
       "required": [
         "_truncated",
-        "keys"
+        "keys",
+        "keys_complete"
       ],
       "additionalProperties": false,
       "properties": {
@@ -445,6 +446,9 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
           "items": {
             "$ref": "#/definitions/text"
           }
+        },
+        "keys_complete": {
+          "type": "boolean"
         }
       }
     },
