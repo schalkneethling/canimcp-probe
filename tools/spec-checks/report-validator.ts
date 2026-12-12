@@ -9,7 +9,7 @@ import ajvFormats from "ajv-formats";
 const addFormats = ajvFormats.default;
 
 /**
- * Ajv's default export validates draft-07 schemas. `allErrors` reports every
+ * The Ajv class from the package main entry validates draft-07 schemas. `allErrors` reports every
  * failure, not only the first, and `strict` turns schema mistakes (such as an
  * unknown keyword) into errors instead of silently ignoring them.
  */

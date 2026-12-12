@@ -2,21 +2,22 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/schalkneethling/canimcp-probe/blob/main/docs/observation-report.schema.json",
   "title": "canimcp-probe observation report (sketch)",
-  "description": "Sketch for the pilot spec (issue #3). Issue #12 turns it into report schema v1. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
+  "description": "Sketch for the pilot spec (issue #3); issue #12 turns it into report schema v1 with these field names. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
   "type": "object",
   "required": [
-    "report_format",
+    "report_version",
     "generated_at",
     "observation_window",
     "producer",
     "data_statement",
+    "licence",
     "shapes",
     "clients"
   ],
   "additionalProperties": false,
   "properties": {
-    "report_format": {
-      "const": "canimcp-probe-observation-report/0.1-sketch"
+    "report_version": {
+      "const": 1
     },
     "generated_at": {
       "type": "string",
@@ -31,12 +32,10 @@
       "additionalProperties": false,
       "properties": {
         "from": {
-          "type": "string",
-          "format": "date"
+          "$ref": "#/definitions/date"
         },
         "to": {
-          "type": "string",
-          "format": "date"
+          "$ref": "#/definitions/date"
         }
       }
     },
@@ -62,7 +61,7 @@
           "pattern": "^[0-9a-f]{7,40}$"
         },
         "environment": {
-          "$ref": "#/definitions/shortString"
+          "$ref": "#/definitions/text"
         }
       }
     },
@@ -78,9 +77,12 @@
           "const": "pseudonymous reporter labels only"
         },
         "details": {
-          "$ref": "#/definitions/shortString"
+          "$ref": "#/definitions/text"
         }
       }
+    },
+    "licence": {
+      "const": "CC-BY-4.0"
     },
     "shapes": {
       "type": "array",
@@ -97,10 +99,46 @@
     }
   },
   "definitions": {
-    "shortString": {
+    "text": {
       "type": "string",
       "minLength": 1,
       "maxLength": 200
+    },
+    "truncatedString": {
+      "type": "object",
+      "description": "Stored in place of a string longer than 200 characters.",
+      "required": [
+        "_truncated"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "_truncated": {
+          "const": true
+        }
+      }
+    },
+    "cappedString": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "$ref": "#/definitions/truncatedString"
+        }
+      ]
+    },
+    "nullableCappedString": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "$ref": "#/definitions/truncatedString"
+        }
+      ]
     },
     "date": {
       "type": "string",
@@ -110,71 +148,24 @@
       "type": "integer",
       "minimum": 0
     },
-    "distribution": {
+    "booleanDistribution": {
       "type": "object",
-      "description": "How many encounters had each value. Never a single majority value.",
-      "minProperties": 1,
-      "additionalProperties": {
-        "type": "integer",
-        "minimum": 1
-      }
-    },
-    "yesNo": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/distribution"
-        },
-        {
-          "type": "object",
-          "propertyNames": {
-            "enum": [
-              "yes",
-              "no",
-              "not_applicable"
-            ]
-          }
-        }
-      ]
-    },
-    "publishedClientInfo": {
-      "type": "object",
-      "required": [
-        "name",
-        "version"
-      ],
+      "description": "How many encounters had each value, counting only encounters where the fact applies; empty when it applies to none. Never a single majority value.",
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "#/definitions/shortString"
+        "true": {
+          "type": "integer",
+          "minimum": 1
         },
-        "version": {
-          "$ref": "#/definitions/shortString"
-        },
-        "title": {
-          "$ref": "#/definitions/shortString"
-        }
-      }
-    },
-    "suppressedClientInfo": {
-      "type": "object",
-      "description": "The name and title are withheld because the name is neither on the known-client allowlist nor seen from two distinct reporter labels. The version stays, so each version is still its own shape.",
-      "required": [
-        "clientInfo_suppressed",
-        "version"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "clientInfo_suppressed": {
-          "const": true
-        },
-        "version": {
-          "$ref": "#/definitions/shortString"
+        "false": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
     "keyPaths": {
       "type": "object",
-      "description": "Stands in for the value of an `experimental` or `extensions` capability: every key path under it, each as a list of key names from the top. The values themselves are never published.",
+      "description": "Stands in for a capability value that is not published verbatim: every key path under it, each as a list of key names from the top. The values themselves are never published.",
       "required": [
         "key_paths"
       ],
@@ -186,55 +177,111 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/definitions/shortString"
+              "$ref": "#/definitions/text"
             }
           }
         }
       }
     },
-    "truncated": {
+    "truncatedCapabilities": {
       "type": "object",
       "description": "Stored when the verbatim capabilities exceed 8 KiB.",
       "required": [
         "_truncated",
-        "top_level_keys"
+        "keys"
       ],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
           "const": true
         },
-        "top_level_keys": {
+        "keys": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/shortString"
+            "$ref": "#/definitions/text"
           }
         }
       }
     },
     "capabilities": {
-      "description": "The client's declared capabilities as sent, except that `experimental` and `extensions` are replaced by their key paths.",
+      "description": "The declared capabilities. The top-level keys the MCP specification defines for clients (roots, sampling, elicitation, tasks) are published as sent; experimental, extensions and any other top-level key are replaced by their key paths. null when the client declared none.",
       "oneOf": [
+        {
+          "type": "null"
+        },
         {
           "type": "object",
           "properties": {
             "_truncated": false,
-            "experimental": {
-              "$ref": "#/definitions/keyPaths"
+            "roots": {
+              "type": "object"
             },
-            "extensions": {
-              "$ref": "#/definitions/keyPaths"
+            "sampling": {
+              "type": "object"
+            },
+            "elicitation": {
+              "type": "object"
+            },
+            "tasks": {
+              "type": "object"
             }
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/keyPaths"
           }
         },
         {
-          "$ref": "#/definitions/truncated"
+          "$ref": "#/definitions/truncatedCapabilities"
         }
       ]
     },
+    "acceptDistribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "json_and_sse": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "json_only": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sse_only": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "neither": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "absent": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "conveyedDistribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "initialize": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "request_meta": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "protocol_version_header": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "transport": {
       "type": "object",
-      "description": "Per-encounter transport facts, each given as a count per value. Each fact is a presence or match fact; no header value other than the protocol revision is kept.",
+      "description": "Per-encounter transport facts as distributions. Each is a presence or match fact; no header value other than the protocol revision is kept.",
       "required": [
         "revision_conveyed_by",
         "session_id_echoed",
@@ -248,75 +295,60 @@
       "additionalProperties": false,
       "properties": {
         "revision_conveyed_by": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/distribution"
-            },
-            {
-              "type": "object",
-              "propertyNames": {
-                "enum": [
-                  "initialize",
-                  "request_meta",
-                  "protocol_version_header"
-                ]
-              }
-            }
-          ]
+          "$ref": "#/definitions/conveyedDistribution"
         },
         "session_id_echoed": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "initialized_notification_sent": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "get_stream_attempted": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "delete_sent": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "accepts": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/distribution"
-            },
-            {
-              "type": "object",
-              "propertyNames": {
-                "enum": [
-                  "json_and_sse",
-                  "json_only",
-                  "sse_only",
-                  "neither",
-                  "absent"
-                ]
-              }
-            }
-          ]
+          "$ref": "#/definitions/acceptDistribution"
         },
         "origin_header_present": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "options_preflight_first": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         }
+      }
+    },
+    "methods": {
+      "type": "object",
+      "description": "How many requests carried each JSON-RPC method. A method the MCP specification does not define is counted under other, so a client cannot put free text in the report through a method name.",
+      "propertyNames": {
+        "pattern": "^(other|[a-z]+(/[a-z_]+)*)$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
       }
     },
     "shape": {
       "type": "object",
       "required": [
         "shape_id",
-        "clientInfo",
+        "clientInfo_name",
+        "clientInfo_suppressed",
+        "clientInfo_version",
+        "clientInfo_title",
         "protocol_revision",
         "era",
         "capabilities",
         "methods",
         "transport",
-        "fell_back_from_modern",
+        "fellBackFromModern",
         "encounters",
         "requests",
-        "distinct_reporter_labels",
+        "reporters",
         "anonymous_encounters",
         "days_seen",
         "first_seen",
@@ -327,17 +359,22 @@
         "shape_id": {
           "type": "string",
           "pattern": "^[0-9a-f]{16}$",
-          "description": "First 16 hex characters of the SHA-256 of the shape's published fields (clientInfo as published, protocol_revision, era, capabilities) as canonical JSON, so it never hashes a suppressed name."
+          "description": "First 16 hex characters of the SHA-256 of the shape's published fields as canonical JSON: every field from clientInfo_name to capabilities. A suppressed name is null there, so the id never hashes it."
         },
-        "clientInfo": {
-          "oneOf": [
-            {
-              "$ref": "#/definitions/publishedClientInfo"
-            },
-            {
-              "$ref": "#/definitions/suppressedClientInfo"
-            }
-          ]
+        "clientInfo_name": {
+          "$ref": "#/definitions/nullableCappedString",
+          "description": "null when the client sent no name, or when the name is suppressed."
+        },
+        "clientInfo_suppressed": {
+          "type": "boolean",
+          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels."
+        },
+        "clientInfo_version": {
+          "$ref": "#/definitions/nullableCappedString",
+          "description": "Kept when the name is suppressed, so each version is still its own shape. null when the client sent none."
+        },
+        "clientInfo_title": {
+          "$ref": "#/definitions/nullableCappedString"
         },
         "protocol_revision": {
           "type": "string",
@@ -353,18 +390,17 @@
           "$ref": "#/definitions/capabilities"
         },
         "methods": {
-          "$ref": "#/definitions/distribution",
-          "description": "How many requests carried each JSON-RPC method."
+          "$ref": "#/definitions/methods"
         },
         "transport": {
           "$ref": "#/definitions/transport"
         },
-        "fell_back_from_modern": {
+        "fellBackFromModern": {
           "enum": [
-            "yes",
+            true,
             "unknown"
           ],
-          "description": "yes when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never no."
+          "description": "true when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never false."
         },
         "encounters": {
           "type": "integer",
@@ -373,10 +409,12 @@
         },
         "requests": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "Every HTTP request in those encounters."
         },
-        "distinct_reporter_labels": {
-          "$ref": "#/definitions/count"
+        "reporters": {
+          "$ref": "#/definitions/count",
+          "description": "Distinct reporter labels."
         },
         "anonymous_encounters": {
           "$ref": "#/definitions/count"
@@ -396,16 +434,16 @@
     "clientSummary": {
       "type": "object",
       "required": [
-        "name",
-        "distinct_reporter_labels",
+        "clientInfo_name",
+        "reporters",
         "shape_ids"
       ],
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "#/definitions/shortString"
+        "clientInfo_name": {
+          "$ref": "#/definitions/cappedString"
         },
-        "distinct_reporter_labels": {
+        "reporters": {
           "$ref": "#/definitions/count"
         },
         "shape_ids": {

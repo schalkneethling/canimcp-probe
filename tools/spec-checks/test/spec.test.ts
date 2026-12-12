@@ -34,43 +34,54 @@ describe("the pilot spec's six questions", () => {
 
 describe("the privacy section", () => {
   const privacy = section(spec, QUESTIONS[5]!);
-  const block = (start: string): string => {
-    const match = new RegExp("```\\n(" + start + "[\\s\\S]*?)```").exec(privacy);
+  const block = (start: string): string[] => {
+    const match = new RegExp("```\\n" + start + "\\n([\\s\\S]*?)```").exec(privacy);
     if (match === null) throw new Error(`No code block starting "${start}"`);
-    return match[1]!;
+    return match[1]!.trimEnd().split("\n");
   };
 
-  it("holds a plain list of recorded fields, with the caps and the truncation rule", () => {
-    const recorded = block("Recorded for each observation:");
-    for (const item of [
-      "protocol revision, as sent",
-      "clientInfo name, version and title",
-      "declared capabilities, verbatim",
-      "header presence and match facts",
-      "the JSON-RPC method",
-      "the date and time",
-      "an optional reporter label",
-      "a random observation id",
-      "capped at 200 characters",
-      "capped at 8 KiB",
-      '{"_truncated": true} plus the list of top-level keys',
-    ]) {
-      expect(recorded, item).toContain(item);
-    }
+  it("holds exactly the plain list of recorded fields, with the caps and the truncation rule", () => {
+    expect(block("Recorded for each observation:")).toEqual([
+      "- protocol revision, as sent",
+      "- clientInfo name, version and title",
+      "- declared capabilities, verbatim",
+      "- header presence and match facts (whether a header was present, and whether it matched the body), never the header value",
+      "- the JSON-RPC method",
+      "- the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)",
+      "- whether an Origin header was present, and whether the probe accepted it",
+      "- the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated",
+      "- the date and time the request arrived",
+      "- an optional reporter label, from the endpoint path",
+      "- a random observation id",
+      "- the session id the probe minted, used as the encounter id that joins a legacy session's requests",
+      'Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.',
+      'Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys.',
+    ]);
   });
 
-  it("holds a plain list of items never recorded", () => {
-    const never = block("Never recorded:");
+  it("holds exactly the plain list of items never recorded", () => {
+    expect(block("Never recorded:")).toEqual([
+      "- IP address, or any hash of it",
+      "- User-Agent",
+      "- Authorization and Cookie headers",
+      "- the Mcp-Name value, because it can be a resource URI",
+      "- the Origin value",
+      "- a session id the probe did not mint",
+      "- tool arguments, or any other part of a request body beyond the declarations above",
+    ]);
+  });
+
+  it("never lists a never-recorded item among the recorded fields", () => {
+    const recorded = block("Recorded for each observation:").join("\n");
     for (const item of [
-      "IP address",
       "User-Agent",
-      "Authorization and Cookie headers",
-      "the Mcp-Name value, because it can be a resource URI",
-      "the Origin value",
-      "a session id the probe did not mint",
+      "IP address",
+      "Authorization",
+      "Cookie",
+      "Mcp-Name",
       "tool arguments",
     ]) {
-      expect(never, item).toContain(item);
+      expect(recorded, item).not.toContain(item);
     }
   });
 
@@ -89,42 +100,62 @@ describe("the dual-era blind spot", () => {
 });
 
 describe("the mapping table", () => {
-  const table = section(spec, QUESTIONS[2]!)
+  // Only the table under "### Proposed mapping", not the worked example below it.
+  const mappingSection = section(spec, QUESTIONS[2]!);
+  const from = mappingSection.indexOf("### Proposed mapping");
+  const tableText = mappingSection
+    .slice(from)
+    .split("\n\n")
+    .find((block) => block.startsWith("| Protocol fact"));
+  const rows = (tableText ?? "")
     .split("\n")
-    .filter((line) => line.startsWith("| ") && !line.startsWith("| ---"));
+    .slice(2)
+    .map((line) => line.split(" | ").map((cell) => cell.replace(/^\| |\|$/g, "").trim()));
+  const features = rows.map((cells) => cells[1] ?? "");
 
-  it("has no row for logging.message, subscriptions.listen or any tasks feature", () => {
-    for (const row of table) {
-      const featureCell = row.split(" | ")[1] ?? "";
-      expect(featureCell, row).not.toMatch(/logging\.message|subscriptions\.listen|tasks\./);
+  it("is found under its heading", () => {
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it("has no row for logging.message, subscriptions.listen or any tasks or skills feature", () => {
+    for (const row of rows) {
+      expect(row.join(" | "), row[0]).not.toMatch(
+        /logging\.message|subscriptions\.listen|tasks\.|skills\./,
+      );
     }
   });
 
   it("marks transport.sse as reported only", () => {
-    const row = table.find((line) => line.includes("`transport.sse`"));
-    expect(row).toBeDefined();
-    expect(row).toMatch(/Reported only/i);
+    const row = rows.find((cells) => cells[1] === "`transport.sse`");
+    expect(row?.[2]).toMatch(/^\*\*Reported only/);
   });
 
-  it("proposes every row the issue lists", () => {
-    for (const feature of [
-      "core.stateless",
-      "core.discovery",
-      "tools.list",
-      "tools.call",
-      "transport.streamable_http",
-      "roots.list",
-      "sampling.createMessage",
-      "sampling.tools",
-      "elicitation.create",
-      "elicitation.url",
-      "transport.sse",
-    ]) {
-      expect(
-        table.some((row) => row.includes(`| \`${feature}\``)),
-        feature,
-      ).toBe(true);
-    }
+  it("proposes exactly the rows the issue lists, each for its protocol fact", () => {
+    expect(features).toEqual([
+      "`core.stateless`",
+      "`core.discovery`",
+      "`tools.list`",
+      "`tools.call`",
+      "`transport.streamable_http`",
+      "`roots.list`",
+      "`sampling.createMessage`",
+      "`sampling.tools`",
+      "`elicitation.create`",
+      "`elicitation.url`",
+      "`transport.sse`",
+    ]);
+    const factFor = (feature: string) => rows.find((cells) => cells[1] === `\`${feature}\``)?.[0];
+    expect(factFor("core.stateless")).toMatch(/modern/);
+    expect(factFor("core.discovery")).toContain("`server/discover`");
+    expect(factFor("tools.list")).toContain("`tools/list`");
+    expect(factFor("tools.call")).toContain("`tools/call`");
+    expect(factFor("transport.streamable_http")).toMatch(/POST/);
+    expect(factFor("roots.list")).toContain("`roots`");
+    expect(factFor("sampling.createMessage")).toContain("`sampling`");
+    expect(factFor("sampling.tools")).toContain("`sampling.tools`");
+    expect(factFor("elicitation.create")).toContain("`elicitation`");
+    expect(factFor("elicitation.url")).toContain("`elicitation.url`");
+    expect(factFor("transport.sse")).toMatch(/GET/);
   });
 });
 
@@ -151,7 +182,7 @@ describe("the questions for Brandon", () => {
         "Placeholder conformance cells",
         "Label and badge",
         "Where to track the work",
-        "Reporter labels",
+        "Recorded data",
         "Hosting",
       ]),
     );

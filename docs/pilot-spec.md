@@ -6,7 +6,7 @@ This spec answers the six questions in [blues/canimcp#32](https://github.com/blu
 
 ## How it works, in one paragraph
 
-A developer adds the probe's URL to their MCP client as a remote server, the same way they would add any Streamable HTTP server. The client connects, and the developer asks it to call the probe's one tool, `describe_observation`. The tool replies with what the probe saw: the protocol revision, the `clientInfo` the client sent, its declared capabilities, and a few transport facts. The probe stores the same facts, without anything that identifies the person, and publishes an aggregated report. canimcp reads the report with its own ingest script, the way `scripts/ingest-conformance.ts` reads a conformance report today.
+A developer adds the probe's URL to their MCP client as a remote server, the same way they would add any Streamable HTTP server. The client connects, and the developer asks it to call the probe's one tool, `describe_observation`. The tool replies with what the probe saw: the protocol revision, the `clientInfo` the client sent, its declared capabilities, and a few transport facts. The probe stores the same facts, with no IP address, User-Agent or other detail that identifies the person (an optional reporter label is the one exception, see section 6), and publishes an aggregated report. canimcp reads the report with its own ingest script, the way `scripts/ingest-conformance.ts` reads a conformance report today.
 
 ```
 MCP client ──(its normal connection)──▶ probe endpoint ──▶ stored observation
@@ -23,7 +23,7 @@ MCP client ──(its normal connection)──▶ probe endpoint ──▶ store
 
 The conformance harness drives a client through scenarios and records pass or fail per feature. It needs a client it can install and automate. The probe needs nothing installed: it records what a released client sends when a person connects it, including desktop and hosted clients nobody can automate. So conformance answers "does it work", and the probe answers "what does it claim and how does it speak".
 
-| | Conformance harness | Passive probe |
+| Aspect | Conformance harness | Passive probe |
 | --- | --- | --- |
 | Needs to run the client | yes | no; the user connects it |
 | Evidence | behaviour against scenarios | what the client declared and sent |
@@ -38,13 +38,15 @@ The field test showed the value is real. Claude Code 2.1.333 already speaks `202
 
 There are three reasons. The privacy and retention obligations (a public endpoint, stored rows, a deletion route) stay in the collector's repository, not in canimcp's. The probe runs on Cloudflare Workers with its own deployment and secrets, which canimcp does not need. And canimcp's side stays small: an `observed` provenance, an ingest script and a schema, the same pattern as the conformance ingester.
 
-The canimcp-side work is five pull requests, each small enough to review on its own: the `observed` provenance and labels, the ingest script and staging tree, the build and UI marker for staging evidence, the corroboration gate and promotion, and the ingest workflow.
+The canimcp-side work is five pull requests, each small enough to review on its own: the `observed` provenance and labels, the ingest script and staging tree, the build and UI marker for staging evidence, the corroboration gate and promotion, and the ingest workflow. I write all five, from a fork, and each waits for your review.
+
+The published reports carry the CC-BY 4.0 licence, the same as canimcp's data (`LICENSE-data`), so canimcp can use them without a second licence question.
 
 ## 3. Should observed traffic be its own provenance type?
 
 **Decision: yes, a new provenance value `observed`, next to `manual`, `conformance`, `apify` and `submission`.** It marks a cell whose evidence is a client's own declaration seen on the wire, which no existing value describes.
 
-Two rules keep it honest. An observation only ever produces `yes`, because a client that does not declare a capability might still support it. And `observed` never overwrites a cell whose provenance is `manual`, `submission` or `conformance`; a disagreement is flagged for review, the way `ingest-conformance.ts` already flags conflicts with human-owned cells instead of applying them.
+Two rules keep it honest. An observation only ever produces `yes`, because a client that does not declare a capability might still support it. And `observed` never overwrites a cell whose provenance is `manual`, `submission` or `conformance`; a disagreement is flagged for review, the way `ingest-conformance.ts` already flags conflicts with human-owned cells instead of applying them. It may replace an `apify` cell or an earlier `observed` cell, because both are imported evidence rather than a person's judgement, but a promotion that disagrees with any existing non-`unknown` cell is still flagged and not written.
 
 ### Proposed mapping from protocol facts to canimcp features
 
@@ -62,15 +64,19 @@ These rows are proposals for Brandon to accept, change or drop one by one. They 
 | Declared `sampling.tools` | `sampling.tools` | |
 | Declared `elicitation` as an empty object, or with `form` | `elicitation.create` | An empty object means form mode, as canimcp's Apify import already reads it. |
 | Declared `elicitation.url` | `elicitation.url` | |
-| A GET-first opening in the deprecated HTTP+SSE style | `transport.sse` | **Reported only, never promoted.** The probe answers it with 405, so it shows an attempt, not support. |
+| A GET-first opening in the deprecated HTTP+SSE style | `transport.sse` | **Reported only, never promoted or ingested.** The probe answers it with 405, so it shows an attempt, not support. A GET carries no `clientInfo`, so it can only be tied to a client through a session id, and the field test shows a false positive: `mcp-remote` running with `--transport http-only` still sent five GET requests without a session id. |
 
-The table has no row for `logging.message` or `subscriptions.listen`, because the probe advertises neither, so a client has no reason to use them against it. It has no row for any `tasks.*` feature either. canimcp commit `f7994d7` documents why `tasks` stays unmapped from Apify data, because the capability key it sees does not describe the client-side task features, and the same restraint applies here until Brandon says otherwise.
+The table has no row for `logging.message`, because the probe advertises no `logging` capability, so it never sends log messages and cannot see whether a client handles them.
+
+It has no row for `subscriptions.listen` either, although the field test suggests modern clients call it. Claude Code and MCP Inspector 2.19.0 each sent requests that stayed open as streams, and the server acknowledged Inspector's with `notifications/subscriptions/acknowledged`. But the spike wrote a request's record only after its reply finished, so the method of those requests was never recorded, and calling `subscriptions/listen` against a server that sends no notifications says little about whether a client handles them. The row is a follow-up for when the probe records each request on arrival (issue #5).
+
+It has no row for any `tasks.*` or `skills.*` feature. Claude Code and MCP Inspector 2.19.0 declare the `io.modelcontextprotocol/tasks` extension, and Inspector 2.19.0 also declares `io.modelcontextprotocol/skills`. But declaring an extension does not say which of `tasks.tools`, `tasks.get`, `tasks.update` and `tasks.cancel`, or which `skills.*` feature, a client supports, and the report publishes only the extension's key paths. This is the same restraint canimcp shows for Apify's `tasks` key (commits `f7994d7` and `e035c21`), and it holds until Brandon says otherwise.
 
 One detail for the Apify import, which this spec does not change: `scripts/import-apify.ts` maps `elicitation.url` only when the value is `true`. Every client in the field test sent `"url": {}`, an object, so if Apify's data follows the wire format, that check would miss it.
 
 #### Worked example: the Claude Code shape
 
-The sample report's first shape (`e8b57466cdae7d71`) is Claude Code 2.1.333. Its capabilities are `roots`, `elicitation` with `form` and `url`, and the `io.modelcontextprotocol/tasks` extension. It called `server/discover`, `tools/list` and `tools/call`. Under the table above, canimcp's ingest would derive these cells, all `yes` with provenance `observed`:
+The sample report's first shape (`ba10e2d77c142287`) is Claude Code 2.1.333. Its capabilities are `roots`, `elicitation` with `form` and `url`, and the `io.modelcontextprotocol/tasks` extension. It called `server/discover`, `tools/list` and `tools/call`. Under the table above, canimcp's ingest would derive these cells, all `yes` with provenance `observed`:
 
 | Feature | Because |
 | --- | --- |
@@ -97,7 +103,7 @@ A reporter label is an optional random string the developer puts in the endpoint
 
 The obvious attack is one person inventing many labels to fake corroboration. Labels are free, so the defence is not the label; it is that canonical data still passes through canimcp's pull-request review, and the published report shows counts a reviewer can judge. Three mechanisms limit cost and noise:
 
-- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged. The reporter label is a second, narrower key. A limited request gets 429 with `Retry-After: 60` and no stored row.
+- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged by the probe. Cloudflare's rate limiter keeps a counter for that key during its window, which is the one place an IP-derived value lives, briefly and outside the probe's data. The reporter label is a second, narrower key. A limited request gets 429 with `Retry-After: 60` and no stored row.
 - **A per-label daily cap** of 500 rows stops one label from flooding the store.
 - **A global daily cap** stops storing once reached, while the protocol is still served and the tool says nothing was stored, and it raises one alert line. An attacker can exhaust it, which blocks legitimate observations for the rest of that day. So it protects cost, not data quality.
 
@@ -105,7 +111,7 @@ Signed observations and maintainer-issued labels would raise the bar, and both a
 
 ## 5. How are `clientInfo`, identity and version history handled?
 
-**Decision: each combination of `clientInfo` name, version and protocol revision is its own shape, the probe records names exactly as sent, and canimcp decides how a name maps to a client record.** The probe never guesses identity.
+**Decision: each client version at each protocol revision is its own shape, the probe records names exactly as sent, and canimcp decides how a name maps to a client record.** The probe never guesses identity.
 
 ### Each version is its own shape
 
@@ -117,15 +123,17 @@ The probe publishes a name; canimcp's ingest matches it with the same rule `inge
 
 ### Proxy identities
 
-A proxy can change the name. `mcp-remote` 0.18.3, in front of Cursor, sent `cursor-vscode (via mcp-remote 0.18.3)`: the end client's name with the proxy's name and version appended. It also opened a connection of its own as `mcp-remote-fallback-test` 0.0.0 before each real session. The recommendation is that canimcp strips a trailing ` (via mcp-remote <version>)` before matching, and ignores `mcp-remote-fallback-test`, which is a connectivity check rather than a client. Inspector v1's proxy forwarded the browser's `inspector-client` name unchanged.
+A proxy can change the name. `mcp-remote` 0.18.3, in front of Cursor, sent `cursor-vscode (via mcp-remote 0.18.3)`: the end client's name with the proxy's name and version appended. It also opened a connection of its own as `mcp-remote-fallback-test` 0.0.0 before each real session. The recommendation is that canimcp strips a trailing ` (via mcp-remote <version>)` before matching, for example through the alias table its observation ingester adds, and ignores `mcp-remote-fallback-test`, which is a connectivity check rather than a client. So that canimcp receives the name, the probe ignores the same suffix when it checks the name against the allowlist below; the name itself is published as sent. Inspector v1's proxy appears to forward the browser's `inspector-client` name unchanged: that name is in the Inspector's browser bundle, and the probe saw it with the proxy's `node-fetch` User-Agent.
 
 ### SDK default names and missing `clientInfo`
 
-No released client in the field test sent an SDK default name or omitted `clientInfo`. Both will happen. A missing `clientInfo` is recorded as absent, not as an empty string, and a shape whose name is not yet publishable (see below) is published with its name withheld.
+No released client in the field test sent an SDK default name or omitted `clientInfo`. Both will happen. A missing name or version is recorded as absent, not as an empty string, and published as `null` with `clientInfo_suppressed: false`, so a reader can tell "not sent" from "withheld".
 
 ### Which names are published
 
-A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_suppressed: true`; its version stays, so each version is still its own shape. The shape id is computed over the published fields only, so it never hashes a withheld name. This keeps a one-off name, such as an internal tool's, out of the public report.
+A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_name: null` and `clientInfo_suppressed: true`; its version stays, so each version is still its own shape. The shape id is computed over the published fields only, so it never hashes a withheld name. Two consequences follow: two different suppressed clients with the same version and capabilities share one shape, and a shape's id changes in the report where its name is first published.
+
+This keeps a one-off name, such as an internal tool's, out of the public report, but it does not remove every free-text field. A suppressed shape still publishes its version string (capped at 200 characters) and the capabilities the MCP specification defines (`roots`, `sampling`, `elicitation`, `tasks`) as sent, within the 8 KiB cap. Every other capability key, including `experimental` and `extensions`, is published as key paths only, and a JSON-RPC method the specification does not define is counted under `other`. Holding back whole shapes until two reporter labels have seen them would close the gap at the cost of hiding new clients; that is listed as an option, not chosen.
 
 ### What privacy costs identity
 
@@ -133,7 +141,7 @@ Because the User-Agent is never stored, the probe cannot always tell two release
 
 ## 6. What does the collector avoid retaining?
 
-**Decision: the probe stores the protocol facts Brandon listed and nothing that identifies a person, except an optional reporter label the developer chooses; rows are deleted after 90 days, and a developer can delete their own rows at any time.**
+**Decision: the probe stores the protocol facts Brandon listed, plus the handful of request facts below that make them usable, and nothing that identifies a person except an optional reporter label the developer chooses; rows are deleted after 90 days, and a developer can delete their own rows at any time.** The additions beyond Brandon's list are the `clientInfo` title, the arrival time, the observation and encounter ids, the reply facts and the reporter label; question 11 asks about them.
 
 ### What is recorded
 
@@ -146,10 +154,14 @@ Recorded for each observation:
 - declared capabilities, verbatim
 - header presence and match facts (whether a header was present, and whether it matched the body), never the header value
 - the JSON-RPC method
+- the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)
+- whether an Origin header was present, and whether the probe accepted it
+- the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated
 - the date and time the request arrived
 - an optional reporter label, from the endpoint path
 - a random observation id
-Every stored string is capped at 200 characters.
+- the session id the probe minted, used as the encounter id that joins a legacy session's requests
+Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.
 Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys.
 ```
 
@@ -182,7 +194,7 @@ It never claims nothing personal is stored.
 
 ### Extension and experimental capabilities
 
-The probe database stores capabilities verbatim, capped at 8 KiB. The published report includes only the key paths of `experimental` and `extensions`, never their values, because those values are free-form and can carry vendor detail. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
+The probe database stores capabilities verbatim, capped at 8 KiB. The published report includes only the key paths of `experimental` and `extensions`, never their values, because those values are free-form and can carry vendor detail. Any other top-level key the MCP specification does not define is treated the same way. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
 
 ## The dual-era blind spot
 
@@ -192,7 +204,7 @@ The field test showed it. MCP Inspector 2.19.0 with `--protocol-era auto` called
 
 **Follow-up: a legacy-only endpoint path**, for example `/mcp/legacy`, which answers `server/discover` as an unsupported method, so a dual-era client falls back and the probe records both its eras and the fallback.
 
-A second gap has the same root. Clients that speak only the older HTTP+SSE transport open with a GET, receive 405, and give up, so the probe sees an attempt and nothing else. That is why `transport.sse` is reported only.
+A second gap has the same root. A client that speaks only the older HTTP+SSE transport would open with a GET and receive 405. No such client was tested, so whether it gives up or tries Streamable HTTP is an expectation, not an observation. Either way the GET alone cannot be tied to a client, which is why `transport.sse` is reported only.
 
 ## Alternatives considered
 
@@ -206,26 +218,26 @@ A second gap has the same root. Clients that speak only the older HTTP+SSE trans
 
 ## The sample report
 
-[`sample-observation-report.json`](sample-observation-report.json) was built by hand from the field-test logs, applying the rules above, and validates against the schema sketch below. Every shape came from the field test:
+[`sample-observation-report.json`](sample-observation-report.json) was assembled by hand from the field-test logs, applying the rules above, and validates against the schema sketch below. Every shape came from the field test:
 
 | Shape id | Client that produced it | Version | Revision | Name in the report |
 | --- | --- | --- | --- | --- |
-| `e8b57466cdae7d71` | Claude Code | 2.1.333 | `2026-07-28` | published (`claude-code`) |
-| `6cd0b5a4f915dfd6` | Cursor 3.34.14 | 1.0.0 | `2025-11-25` | published (`cursor-vscode`) |
-| `18da0ac899a2fb2b` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0 | `2025-11-25` | suppressed |
-| `13884ff4ea9d3e00` | MCP Inspector, Via Proxy | 1.0.6 | `2025-11-25` | suppressed |
-| `e767aded99d9f4de` | MCP Inspector, Via Proxy | 1.0.9 | `2025-11-25` | suppressed |
-| `779c2c9759b90f5e` | MCP Inspector, legacy era | 2.19.0 | `2025-11-25` | suppressed |
-| `181dcd5ccd18b483` | MCP Inspector, `--protocol-era auto` | 2.19.0 | `2026-07-28` | suppressed |
-| `4f15f5d3c46ce3e8` | `mcp-remote`'s connectivity check | 0.0.0 | `2025-11-25` | suppressed |
+| `ba10e2d77c142287` | Claude Code | 2.1.333 | `2026-07-28` | published (`claude-code`) |
+| `da98d62f0719e10d` | Cursor 3.34.14 | 1.0.0 | `2025-11-25` | published (`cursor-vscode`) |
+| `f5d80725cd7604c9` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0 | `2025-11-25` | published (`cursor-vscode (via mcp-remote 0.18.3)`) |
+| `8cebec47268d8bf4` | MCP Inspector, Via Proxy | 1.0.6 | `2025-11-25` | suppressed |
+| `21151db702036f4d` | MCP Inspector, Via Proxy | 1.0.9 | `2025-11-25` | suppressed |
+| `d906f5fec5da00ec` | MCP Inspector, legacy era | 2.19.0 | `2025-11-25` | suppressed |
+| `f9745e84bb127769` | MCP Inspector, `--protocol-era auto` | 2.19.0 | `2026-07-28` | suppressed |
+| `cd3efcdd73c878a6` | `mcp-remote`'s connectivity check | 0.0.0 | `2025-11-25` | suppressed |
 
-Every name except `claude-code` and `cursor-vscode` is suppressed, because those two are the only ones on canimcp's client list, and the field test had no reporter labels, so no name reached two. That is the publication rule working as designed: MCP Inspector would be published once canimcp has a record for it or two people report it. The owner agreed that Claude Code, Cursor and MCP Inspector may be named here, and `mcp-remote` is named in the issue itself.
+Three names are published: `claude-code` and `cursor-vscode` are on canimcp's client list, and `cursor-vscode (via mcp-remote 0.18.3)` passes the allowlist check once the proxy suffix is ignored. Every other name is suppressed, because the field test had no reporter labels, so no name reached two. That is the publication rule working as designed: MCP Inspector would be published once canimcp has a record for it or two people report it. The owner agreed that Claude Code, Cursor and MCP Inspector may be named here, and `mcp-remote` is named in the issue itself.
 
-The counts are small and honest: one reporter, no labels, one day. No shape is corroborated.
+The counts are small: one reporter, no labels, one day, and no shape is corroborated. They also undercount in two ways, both from the spike rather than the design. wrangler's own access lines show 7 requests from Claude Code and 5 from MCP Inspector 2.19.0 in `auto` mode, but the sample counts 5 and 4, because the spike never recorded requests whose replies stayed open as streams. And `mcp-remote` sent five GET requests with no session id, which no shape counts, because a GET without a session id cannot be tied to a client.
 
 ### Schema sketch
 
-Issue #12 turns this sketch into schema version 1. The sample validates against it with Ajv (draft-07, `allErrors`, strict mode): `npm run validate` in [`tools/spec-checks`](../tools/spec-checks). The same JSON is in [`observation-report.schema.json`](observation-report.schema.json), and a test checks the two copies are identical.
+Issue #12 turns this sketch into schema version 1. The field names follow issues #5, #12 and #15, so agreeing to the sketch does not commit anyone to names those issues would then change. The sample validates against it with Ajv (draft-07, `allErrors`, strict mode): `npm run validate` in [`tools/spec-checks`](../tools/spec-checks). The same JSON is in [`observation-report.schema.json`](observation-report.schema.json), and a test checks the two copies are identical.
 
 <!-- schema-sketch:start -->
 ```json
@@ -233,21 +245,22 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/schalkneethling/canimcp-probe/blob/main/docs/observation-report.schema.json",
   "title": "canimcp-probe observation report (sketch)",
-  "description": "Sketch for the pilot spec (issue #3). Issue #12 turns it into report schema v1. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
+  "description": "Sketch for the pilot spec (issue #3); issue #12 turns it into report schema v1 with these field names. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
   "type": "object",
   "required": [
-    "report_format",
+    "report_version",
     "generated_at",
     "observation_window",
     "producer",
     "data_statement",
+    "licence",
     "shapes",
     "clients"
   ],
   "additionalProperties": false,
   "properties": {
-    "report_format": {
-      "const": "canimcp-probe-observation-report/0.1-sketch"
+    "report_version": {
+      "const": 1
     },
     "generated_at": {
       "type": "string",
@@ -262,12 +275,10 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
       "additionalProperties": false,
       "properties": {
         "from": {
-          "type": "string",
-          "format": "date"
+          "$ref": "#/definitions/date"
         },
         "to": {
-          "type": "string",
-          "format": "date"
+          "$ref": "#/definitions/date"
         }
       }
     },
@@ -293,7 +304,7 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
           "pattern": "^[0-9a-f]{7,40}$"
         },
         "environment": {
-          "$ref": "#/definitions/shortString"
+          "$ref": "#/definitions/text"
         }
       }
     },
@@ -309,9 +320,12 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
           "const": "pseudonymous reporter labels only"
         },
         "details": {
-          "$ref": "#/definitions/shortString"
+          "$ref": "#/definitions/text"
         }
       }
+    },
+    "licence": {
+      "const": "CC-BY-4.0"
     },
     "shapes": {
       "type": "array",
@@ -328,10 +342,46 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
     }
   },
   "definitions": {
-    "shortString": {
+    "text": {
       "type": "string",
       "minLength": 1,
       "maxLength": 200
+    },
+    "truncatedString": {
+      "type": "object",
+      "description": "Stored in place of a string longer than 200 characters.",
+      "required": [
+        "_truncated"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "_truncated": {
+          "const": true
+        }
+      }
+    },
+    "cappedString": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "$ref": "#/definitions/truncatedString"
+        }
+      ]
+    },
+    "nullableCappedString": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "$ref": "#/definitions/truncatedString"
+        }
+      ]
     },
     "date": {
       "type": "string",
@@ -341,71 +391,24 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
       "type": "integer",
       "minimum": 0
     },
-    "distribution": {
+    "booleanDistribution": {
       "type": "object",
-      "description": "How many encounters had each value. Never a single majority value.",
-      "minProperties": 1,
-      "additionalProperties": {
-        "type": "integer",
-        "minimum": 1
-      }
-    },
-    "yesNo": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/distribution"
-        },
-        {
-          "type": "object",
-          "propertyNames": {
-            "enum": [
-              "yes",
-              "no",
-              "not_applicable"
-            ]
-          }
-        }
-      ]
-    },
-    "publishedClientInfo": {
-      "type": "object",
-      "required": [
-        "name",
-        "version"
-      ],
+      "description": "How many encounters had each value, counting only encounters where the fact applies; empty when it applies to none. Never a single majority value.",
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "#/definitions/shortString"
+        "true": {
+          "type": "integer",
+          "minimum": 1
         },
-        "version": {
-          "$ref": "#/definitions/shortString"
-        },
-        "title": {
-          "$ref": "#/definitions/shortString"
-        }
-      }
-    },
-    "suppressedClientInfo": {
-      "type": "object",
-      "description": "The name and title are withheld because the name is neither on the known-client allowlist nor seen from two distinct reporter labels. The version stays, so each version is still its own shape.",
-      "required": [
-        "clientInfo_suppressed",
-        "version"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "clientInfo_suppressed": {
-          "const": true
-        },
-        "version": {
-          "$ref": "#/definitions/shortString"
+        "false": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
     "keyPaths": {
       "type": "object",
-      "description": "Stands in for the value of an `experimental` or `extensions` capability: every key path under it, each as a list of key names from the top. The values themselves are never published.",
+      "description": "Stands in for a capability value that is not published verbatim: every key path under it, each as a list of key names from the top. The values themselves are never published.",
       "required": [
         "key_paths"
       ],
@@ -417,55 +420,111 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/definitions/shortString"
+              "$ref": "#/definitions/text"
             }
           }
         }
       }
     },
-    "truncated": {
+    "truncatedCapabilities": {
       "type": "object",
       "description": "Stored when the verbatim capabilities exceed 8 KiB.",
       "required": [
         "_truncated",
-        "top_level_keys"
+        "keys"
       ],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
           "const": true
         },
-        "top_level_keys": {
+        "keys": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/shortString"
+            "$ref": "#/definitions/text"
           }
         }
       }
     },
     "capabilities": {
-      "description": "The client's declared capabilities as sent, except that `experimental` and `extensions` are replaced by their key paths.",
+      "description": "The declared capabilities. The top-level keys the MCP specification defines for clients (roots, sampling, elicitation, tasks) are published as sent; experimental, extensions and any other top-level key are replaced by their key paths. null when the client declared none.",
       "oneOf": [
+        {
+          "type": "null"
+        },
         {
           "type": "object",
           "properties": {
             "_truncated": false,
-            "experimental": {
-              "$ref": "#/definitions/keyPaths"
+            "roots": {
+              "type": "object"
             },
-            "extensions": {
-              "$ref": "#/definitions/keyPaths"
+            "sampling": {
+              "type": "object"
+            },
+            "elicitation": {
+              "type": "object"
+            },
+            "tasks": {
+              "type": "object"
             }
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/keyPaths"
           }
         },
         {
-          "$ref": "#/definitions/truncated"
+          "$ref": "#/definitions/truncatedCapabilities"
         }
       ]
     },
+    "acceptDistribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "json_and_sse": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "json_only": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sse_only": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "neither": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "absent": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "conveyedDistribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "initialize": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "request_meta": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "protocol_version_header": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "transport": {
       "type": "object",
-      "description": "Per-encounter transport facts, each given as a count per value. Each fact is a presence or match fact; no header value other than the protocol revision is kept.",
+      "description": "Per-encounter transport facts as distributions. Each is a presence or match fact; no header value other than the protocol revision is kept.",
       "required": [
         "revision_conveyed_by",
         "session_id_echoed",
@@ -479,75 +538,60 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
       "additionalProperties": false,
       "properties": {
         "revision_conveyed_by": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/distribution"
-            },
-            {
-              "type": "object",
-              "propertyNames": {
-                "enum": [
-                  "initialize",
-                  "request_meta",
-                  "protocol_version_header"
-                ]
-              }
-            }
-          ]
+          "$ref": "#/definitions/conveyedDistribution"
         },
         "session_id_echoed": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "initialized_notification_sent": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "get_stream_attempted": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "delete_sent": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "accepts": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/distribution"
-            },
-            {
-              "type": "object",
-              "propertyNames": {
-                "enum": [
-                  "json_and_sse",
-                  "json_only",
-                  "sse_only",
-                  "neither",
-                  "absent"
-                ]
-              }
-            }
-          ]
+          "$ref": "#/definitions/acceptDistribution"
         },
         "origin_header_present": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         },
         "options_preflight_first": {
-          "$ref": "#/definitions/yesNo"
+          "$ref": "#/definitions/booleanDistribution"
         }
+      }
+    },
+    "methods": {
+      "type": "object",
+      "description": "How many requests carried each JSON-RPC method. A method the MCP specification does not define is counted under other, so a client cannot put free text in the report through a method name.",
+      "propertyNames": {
+        "pattern": "^(other|[a-z]+(/[a-z_]+)*)$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
       }
     },
     "shape": {
       "type": "object",
       "required": [
         "shape_id",
-        "clientInfo",
+        "clientInfo_name",
+        "clientInfo_suppressed",
+        "clientInfo_version",
+        "clientInfo_title",
         "protocol_revision",
         "era",
         "capabilities",
         "methods",
         "transport",
-        "fell_back_from_modern",
+        "fellBackFromModern",
         "encounters",
         "requests",
-        "distinct_reporter_labels",
+        "reporters",
         "anonymous_encounters",
         "days_seen",
         "first_seen",
@@ -558,17 +602,22 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
         "shape_id": {
           "type": "string",
           "pattern": "^[0-9a-f]{16}$",
-          "description": "First 16 hex characters of the SHA-256 of the shape's published fields (clientInfo as published, protocol_revision, era, capabilities) as canonical JSON, so it never hashes a suppressed name."
+          "description": "First 16 hex characters of the SHA-256 of the shape's published fields as canonical JSON: every field from clientInfo_name to capabilities. A suppressed name is null there, so the id never hashes it."
         },
-        "clientInfo": {
-          "oneOf": [
-            {
-              "$ref": "#/definitions/publishedClientInfo"
-            },
-            {
-              "$ref": "#/definitions/suppressedClientInfo"
-            }
-          ]
+        "clientInfo_name": {
+          "$ref": "#/definitions/nullableCappedString",
+          "description": "null when the client sent no name, or when the name is suppressed."
+        },
+        "clientInfo_suppressed": {
+          "type": "boolean",
+          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels."
+        },
+        "clientInfo_version": {
+          "$ref": "#/definitions/nullableCappedString",
+          "description": "Kept when the name is suppressed, so each version is still its own shape. null when the client sent none."
+        },
+        "clientInfo_title": {
+          "$ref": "#/definitions/nullableCappedString"
         },
         "protocol_revision": {
           "type": "string",
@@ -584,18 +633,17 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
           "$ref": "#/definitions/capabilities"
         },
         "methods": {
-          "$ref": "#/definitions/distribution",
-          "description": "How many requests carried each JSON-RPC method."
+          "$ref": "#/definitions/methods"
         },
         "transport": {
           "$ref": "#/definitions/transport"
         },
-        "fell_back_from_modern": {
+        "fellBackFromModern": {
           "enum": [
-            "yes",
+            true,
             "unknown"
           ],
-          "description": "yes when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never no."
+          "description": "true when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never false."
         },
         "encounters": {
           "type": "integer",
@@ -604,10 +652,12 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
         },
         "requests": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "Every HTTP request in those encounters."
         },
-        "distinct_reporter_labels": {
-          "$ref": "#/definitions/count"
+        "reporters": {
+          "$ref": "#/definitions/count",
+          "description": "Distinct reporter labels."
         },
         "anonymous_encounters": {
           "$ref": "#/definitions/count"
@@ -627,16 +677,16 @@ Issue #12 turns this sketch into schema version 1. The sample validates against 
     "clientSummary": {
       "type": "object",
       "required": [
-        "name",
-        "distinct_reporter_labels",
+        "clientInfo_name",
+        "reporters",
         "shape_ids"
       ],
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "#/definitions/shortString"
+        "clientInfo_name": {
+          "$ref": "#/definitions/cappedString"
         },
-        "distinct_reporter_labels": {
+        "reporters": {
           "$ref": "#/definitions/count"
         },
         "shape_ids": {
@@ -661,13 +711,14 @@ Each question has a recommended default. A yes, a no or an amendment per questio
 
 1. **Staging.** Should observations be staged in a separate generated tree, `data/observations/<id>.yaml`, or in a new field on each cell? *Recommended: a separate generated tree*, so client records stay human-edited and staging can be regenerated or discarded without touching them.
 2. **Yes only.** Should observations only ever produce `yes`? *Recommended: yes*, because a missing declaration is not evidence of no support.
-3. **The mapping table.** Does each row of the mapping table in section 3 hold? *Recommended: accept every row as proposed*, with `transport.sse` reported only and no rows for `logging.message`, `subscriptions.listen` or `tasks.*`.
+3. **The mapping table.** Does each row of the mapping table in section 3 hold? *Recommended: accept every row as proposed*, with `transport.sse` reported only and no rows for `logging.message`, `subscriptions.listen`, `tasks.*` or `skills.*`.
 4. **Protocol version.** May an observed protocol revision update a client's top-level `protocolVersion`? *Recommended: forward only*; an observed revision older than the recorded one is flagged, not applied.
 5. **Two versions.** Should two client versions count as corroboration only when they come from two distinct reporter labels? *Recommended: yes*; otherwise a maintainer reviews.
-6. **Precedence.** Should `observed` never overwrite a `manual`, `submission` or `conformance` cell, with disagreements flagged? *Recommended: yes*, matching how the conformance ingester treats human-owned cells.
-7. **Delivery.** Should canimcp pull the published report, or should the probe push pull requests to canimcp? *Recommended: pull*: a scheduled canimcp workflow fetches the report, so the probe needs no write access to canimcp.
-8. **Placeholder conformance cells.** Two `conformance` cells in `data/clients/cursor-vscode.yaml` (`tools.listChanged` and `sampling.createMessage`) cite `https://github.com/blues/canimcp/actions/runs/1234567890`, the same placeholder URL as the example in `docs/conformance-format.md`. Should they be removed, re-verified, or left for the precedence flags to surface? *Recommended: remove them back to `unknown`* unless the real run exists, because `observed` cannot overwrite them and Cursor's capabilities were seen on the wire.
-9. **Label and badge.** Is "Observed (probe)" the right label, and which badge colour? *Recommended: "Observed (probe)" in teal* (`bg-teal-100 text-teal-800`, with dark-mode variants), which is distinct from the four existing badge colours.
-10. **Where to track the work.** Should the canimcp-side work get its own issues in blues/canimcp, or stay in #32? *Recommended: stay in #32*, with each upstream pull request starting "Refs blues/canimcp#32".
-11. **Reporter labels.** Is an optional, random reporter label acceptable within the data categories you allowed in #32? *Recommended: yes*: it is opt-in, chosen by the developer, holds no personal detail, and is the only way to tell reporters apart without storing IP addresses.
-12. **Hosting.** Would you offer a canimcp.dev subdomain for the endpoint? *Recommended: no*, because a subdomain on your zone would put request URIs and IP addresses in your zone's logs. The endpoint runs on a domain the probe's maintainer controls.
+6. **Precedence.** Should `observed` never overwrite a `manual`, `submission` or `conformance` cell, replace `apify` and earlier `observed` cells, and flag every disagreement instead of writing it? *Recommended: yes*, matching how the conformance ingester treats human-owned cells.
+7. **Anomaly limit.** When one report would promote more than a set number of cells for one client, should the ingester flag it and write none of them? *Recommended: yes, with a limit of 5 cells per client per report*, configurable.
+8. **Delivery.** Should canimcp pull the published report, or should the probe push pull requests to canimcp? *Recommended: pull*: a scheduled canimcp workflow fetches the report, so the probe needs no write access to canimcp.
+9. **Placeholder conformance cells.** Two `conformance` cells in `data/clients/cursor-vscode.yaml`, `tools.listChanged` and `sampling.createMessage`, carry exactly the values of the example in `docs/conformance-format.md`: `status: no`, `version_tested: "0.47"`, `last_verified: 2026-06-28` and the run URL `https://github.com/blues/canimcp/actions/runs/1234567890`. The nightly ingest workflow falls back to the bundled sample report when it gets no other, which would explain them. Should they be removed, re-verified, or left as they are? *Recommended: remove them back to `unknown`* unless a real run exists, because they describe the sample fixture, not Cursor.
+10. **Label and badge.** Is "Observed (probe)" the right label, and which badge colour? *Recommended: "Observed (probe)" in slate* (`bg-slate-100 text-slate-800`, with dark-mode variants): a neutral colour that cannot be confused with emerald, which canimcp uses for both the `conformance` badge and `yes` cells, and the text label carries the meaning for colour-blind readers.
+11. **Recorded data.** Is the recorded list in section 6 acceptable within the data categories you allowed in #32? It adds the `clientInfo` title, the arrival time, a random observation id, the encounter id the probe mints, the reply facts, and an optional random reporter label to your list. *Recommended: yes*: none of them names a person, and the label is opt-in, chosen by the developer, and the only way to tell reporters apart without storing IP addresses.
+12. **Where to track the work.** Should the canimcp-side work get its own issues in blues/canimcp, or stay in #32? *Recommended: stay in #32*, with each upstream pull request starting "Refs blues/canimcp#32".
+13. **Hosting.** Is it fine that the endpoint runs on a domain I control rather than under canimcp.dev? *Recommended: yes*. canimcp.dev is on GitHub Pages with DNS at DNSimple, and a Cloudflare Worker on a custom domain needs that domain's zone on Cloudflare, so a canimcp.dev name would mean moving your DNS. It would also put the endpoint's request URIs and client IP addresses in that zone's logs.
