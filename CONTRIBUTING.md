@@ -23,7 +23,9 @@ vp run quality
 - `scenarios/` holds each issue's acceptance criteria as Cucumber scenarios.
 - `spikes/` holds frozen spike code, kept as evidence for the decision records. The root checks
   leave it alone, and so should changes outside the spike's own issue.
-- `tools/spec-checks/` is a separate npm package that checks the pilot spec. Run `npm test` there.
+- `tools/spec-checks/` is a separate npm package that checks the pilot spec. The root `vp install`
+  does not install its dependencies, so run `npm ci` and then `npm test` in that folder; its
+  [README](tools/spec-checks/README.md) lists the other commands.
 
 ## Licences
 
