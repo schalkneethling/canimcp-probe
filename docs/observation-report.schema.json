@@ -25,10 +25,7 @@
     },
     "observation_window": {
       "type": "object",
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "additionalProperties": false,
       "properties": {
         "from": {
@@ -41,12 +38,7 @@
     },
     "producer": {
       "type": "object",
-      "required": [
-        "name",
-        "url",
-        "commit",
-        "environment"
-      ],
+      "required": ["name", "url", "commit", "environment"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -67,10 +59,7 @@
     },
     "data_statement": {
       "type": "object",
-      "required": [
-        "personal_data_stored",
-        "details"
-      ],
+      "required": ["personal_data_stored", "details"],
       "additionalProperties": false,
       "properties": {
         "personal_data_stored": {
@@ -107,9 +96,7 @@
     "truncatedString": {
       "type": "object",
       "description": "Stored in place of a string longer than 200 characters.",
-      "required": [
-        "_truncated"
-      ],
+      "required": ["_truncated"],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
@@ -166,9 +153,7 @@
     "keyPaths": {
       "type": "object",
       "description": "Stands in for a capability value that is not published verbatim: every key path under it, each as a list of key names from the top. The values themselves are never published.",
-      "required": [
-        "key_paths"
-      ],
+      "required": ["key_paths"],
       "additionalProperties": false,
       "properties": {
         "key_paths": {
@@ -186,11 +171,7 @@
     "truncatedCapabilities": {
       "type": "object",
       "description": "Stored when the verbatim capabilities exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
-      "required": [
-        "_truncated",
-        "keys",
-        "keys_complete"
-      ],
+      "required": ["_truncated", "keys", "keys_complete"],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
@@ -357,10 +338,7 @@
       },
       "additionalProperties": {
         "type": "object",
-        "required": [
-          "requests",
-          "reporters"
-        ],
+        "required": ["requests", "reporters"],
         "additionalProperties": false,
         "properties": {
           "requests": {
@@ -422,10 +400,7 @@
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "era": {
-          "enum": [
-            "legacy",
-            "modern"
-          ]
+          "enum": ["legacy", "modern"]
         },
         "capabilities": {
           "$ref": "#/definitions/capabilities"
@@ -437,10 +412,7 @@
           "$ref": "#/definitions/transport"
         },
         "fellBackFromModern": {
-          "enum": [
-            true,
-            "unknown"
-          ],
+          "enum": [true, "unknown"],
           "description": "true when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never false."
         },
         "encounters": {
@@ -479,9 +451,7 @@
                 "const": true
               }
             },
-            "required": [
-              "clientInfo_suppressed"
-            ]
+            "required": ["clientInfo_suppressed"]
           },
           "then": {
             "properties": {
@@ -498,11 +468,7 @@
     },
     "clientSummary": {
       "type": "object",
-      "required": [
-        "clientInfo_name",
-        "reporters",
-        "shape_ids"
-      ],
+      "required": ["clientInfo_name", "reporters", "shape_ids"],
       "additionalProperties": false,
       "properties": {
         "clientInfo_name": {

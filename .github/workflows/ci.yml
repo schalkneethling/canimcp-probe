@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "26"
+          cache: true
+          run-install: false
+
+      # The `prepare` script runs on install and generates worker-configuration.d.ts with
+      # `wrangler types`, which `vp check` needs for its type check.
+      - run: vp install --frozen-lockfile
+
+      # The same command as locally: `vp check`, `vp test`, then the linters the Calavera
+      # recipe adds (Stylelint, HTML Validate, Knip) and the Varlock schema check.
+      - run: vp run quality
+
+  zizmor:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Prints findings in the log and fails the job on any, instead of uploading SARIF,
+      # so the job needs no `security-events: write` permission.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          version: "1.33.1"

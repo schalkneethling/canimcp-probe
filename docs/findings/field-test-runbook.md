@@ -124,7 +124,13 @@ Source: <https://github.com/geelen/mcp-remote> (README), read 2026-11-21. The np
   "mcpServers": {
     "probe-via-mcp-remote": {
       "command": "npx",
-      "args": ["mcp-remote", "http://localhost:8787/mcp", "--allow-http", "--transport", "http-only"]
+      "args": [
+        "mcp-remote",
+        "http://localhost:8787/mcp",
+        "--allow-http",
+        "--transport",
+        "http-only"
+      ]
     }
   }
 }

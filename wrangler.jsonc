@@ -1,0 +1,12 @@
+// The smallest configuration `wrangler types` accepts, so the project gets the
+// Worker types that ADR-0001 chose. Issue #11 adds `main`, bindings, secrets and
+// logging. Every key was checked against node_modules/wrangler/config-schema.json
+// (wrangler 4.160.1).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "canimcp-probe",
+  // The date the spike ran on (docs/adr/0001-sdk-strategy.md, "Compatibility flags").
+  "compatibility_date": "2026-11-10",
+  // Deliberately empty: the spike found that the SDK needs no flag.
+  "compatibility_flags": [],
+}

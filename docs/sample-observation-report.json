@@ -34,11 +34,7 @@
           "url": {}
         },
         "extensions": {
-          "key_paths": [
-            [
-              "io.modelcontextprotocol/tasks"
-            ]
-          ]
+          "key_paths": [["io.modelcontextprotocol/tasks"]]
         }
       },
       "methods": {
@@ -103,15 +99,7 @@
           "listChanged": false
         },
         "extensions": {
-          "key_paths": [
-            [
-              "io.modelcontextprotocol/ui"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "mimeTypes"
-            ]
-          ]
+          "key_paths": [["io.modelcontextprotocol/ui"], ["io.modelcontextprotocol/ui", "mimeTypes"]]
         }
       },
       "methods": {
@@ -184,15 +172,7 @@
           "listChanged": false
         },
         "extensions": {
-          "key_paths": [
-            [
-              "io.modelcontextprotocol/ui"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "mimeTypes"
-            ]
-          ]
+          "key_paths": [["io.modelcontextprotocol/ui"], ["io.modelcontextprotocol/ui", "mimeTypes"]]
         }
       },
       "methods": {
@@ -448,26 +428,12 @@
         },
         "extensions": {
           "key_paths": [
-            [
-              "io.modelcontextprotocol/tasks"
-            ],
-            [
-              "io.modelcontextprotocol/ui"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "mimeTypes"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "elicitation"
-            ],
-            [
-              "io.modelcontextprotocol/skills"
-            ],
-            [
-              "io.modelcontextprotocol/events"
-            ]
+            ["io.modelcontextprotocol/tasks"],
+            ["io.modelcontextprotocol/ui"],
+            ["io.modelcontextprotocol/ui", "mimeTypes"],
+            ["io.modelcontextprotocol/ui", "elicitation"],
+            ["io.modelcontextprotocol/skills"],
+            ["io.modelcontextprotocol/events"]
           ]
         }
       },
@@ -556,26 +522,12 @@
         },
         "extensions": {
           "key_paths": [
-            [
-              "io.modelcontextprotocol/tasks"
-            ],
-            [
-              "io.modelcontextprotocol/ui"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "mimeTypes"
-            ],
-            [
-              "io.modelcontextprotocol/ui",
-              "elicitation"
-            ],
-            [
-              "io.modelcontextprotocol/skills"
-            ],
-            [
-              "io.modelcontextprotocol/events"
-            ]
+            ["io.modelcontextprotocol/tasks"],
+            ["io.modelcontextprotocol/ui"],
+            ["io.modelcontextprotocol/ui", "mimeTypes"],
+            ["io.modelcontextprotocol/ui", "elicitation"],
+            ["io.modelcontextprotocol/skills"],
+            ["io.modelcontextprotocol/events"]
           ]
         }
       },
@@ -685,23 +637,17 @@
     {
       "clientInfo_name": "claude-code",
       "reporters": 0,
-      "shape_ids": [
-        "ba10e2d77c142287"
-      ]
+      "shape_ids": ["ba10e2d77c142287"]
     },
     {
       "clientInfo_name": "cursor-vscode",
       "reporters": 0,
-      "shape_ids": [
-        "da98d62f0719e10d"
-      ]
+      "shape_ids": ["da98d62f0719e10d"]
     },
     {
       "clientInfo_name": "cursor-vscode (via mcp-remote 0.18.3)",
       "reporters": 0,
-      "shape_ids": [
-        "f5d80725cd7604c9"
-      ]
+      "shape_ids": ["f5d80725cd7604c9"]
     }
   ]
 }

@@ -1,0 +1,30 @@
+# CodeRabbit configuration — https://docs.coderabbit.ai/reference/yaml-template
+#
+# The skill, agent, and package directories below contain vendored AI-agent
+# artifacts copied from upstream packages. Findings in those files belong
+# upstream, so excluding them keeps reviews focused on project code.
+
+reviews:
+  path_filters:
+    - "!.claude/skills/**"
+    - "!.agents/skills/**"
+    - "!.agents/agents/claude-code/**"
+    - "!.calavera/packages/**"
+    - "!pnpm-lock.yaml"
+    # Added by hand, not by Calavera: the rest of what Calavera installs and
+    # manages, as listed under `aiArtifacts` and `managedFiles` in
+    # .calavera/state.json. Calavera rewrites these files on apply, so findings
+    # in them belong in create-project-calavera, not here.
+    - "!.agents/hooks/**"
+    - "!.calavera/**"
+    - "!.editorconfig"
+    - "!.stylelintrc.json"
+    - "!.htmlvalidate.json"
+    - "!.htmlvalidateignore"
+    - "!knip.json"
+    - "!stryker.config.json"
+    - "!scripts/lint-html.mjs"
+    - "!scripts/repository-controls.mjs"
+    - "!docs/repository-controls.md"
+    - "!.github/repository-controls.json"
+    - "!.github/dependabot.yml"

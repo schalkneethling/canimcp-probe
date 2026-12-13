@@ -23,12 +23,12 @@ MCP client ──(its normal connection)──▶ probe endpoint ──▶ store
 
 The conformance harness drives a client through scenarios and records pass or fail per feature. It needs a client it can install and automate. The probe needs nothing installed: it records what a released client sends when a person connects it, including desktop and hosted clients nobody can automate. So conformance answers "does it work", and the probe answers "what does it claim and how does it speak".
 
-| Aspect | Conformance harness | Passive probe |
-| --- | --- | --- |
-| Needs to run the client | yes | no; the user connects it |
-| Evidence | behaviour against scenarios | what the client declared and sent |
-| Can produce `no` | yes (a failed scenario) | no (a missing capability is not evidence of absence) |
-| Covers hosted and desktop clients | only those it can automate | any client that can add a remote server |
+| Aspect                            | Conformance harness         | Passive probe                                        |
+| --------------------------------- | --------------------------- | ---------------------------------------------------- |
+| Needs to run the client           | yes                         | no; the user connects it                             |
+| Evidence                          | behaviour against scenarios | what the client declared and sent                    |
+| Can produce `no`                  | yes (a failed scenario)     | no (a missing capability is not evidence of absence) |
+| Covers hosted and desktop clients | only those it can automate  | any client that can add a remote server              |
 
 The field test showed the value is real. Claude Code 2.1.333 already speaks `2026-07-28` and calls `server/discover`, while canimcp's record for it, at commit `1a5e80c`, gives `protocolVersion: 2025-06-18` and has no `core.*` cells. MCP Inspector 2.19.0 can speak either era, and canimcp has no record for it at all.
 
@@ -52,19 +52,19 @@ Two rules keep it honest. An observation only ever produces `yes`, because a cli
 
 These rows are proposals for Brandon to accept, change or drop one by one. They live in canimcp's ingest script, not in the probe's report, so the report stays a record of what was seen and canimcp decides what it means.
 
-| Protocol fact the probe sees | canimcp feature id | Note |
-| --- | --- | --- |
-| Era `modern` (protocol revision `2026-07-28` in each request's `_meta`) | `core.stateless` | |
-| A `server/discover` call | `core.discovery` | |
-| A `tools/list` call | `tools.list` | |
-| A `tools/call` call | `tools.call` | |
-| Any MCP request sent as an HTTP POST | `transport.streamable_http` | |
-| Declared `roots` | `roots.list` | |
-| Declared `sampling` | `sampling.createMessage` | |
-| Declared `sampling.tools` | `sampling.tools` | |
-| Declared `elicitation` as an empty object, or with `form` | `elicitation.create` | An empty object means form mode, as canimcp's Apify import already reads it. |
-| Declared `elicitation.url` | `elicitation.url` | |
-| A GET-first opening in the deprecated HTTP+SSE style | `transport.sse` | **Reported only, never promoted or ingested.** The probe answers it with 405, so it shows an attempt, not support. A GET carries no `clientInfo`, so it can only be tied to a client through a session id, and the field test shows a false positive: `mcp-remote` running with `--transport http-only` still sent five GET requests without a session id. |
+| Protocol fact the probe sees                                            | canimcp feature id          | Note                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Era `modern` (protocol revision `2026-07-28` in each request's `_meta`) | `core.stateless`            |                                                                                                                                                                                                                                                                                                                                                            |
+| A `server/discover` call                                                | `core.discovery`            |                                                                                                                                                                                                                                                                                                                                                            |
+| A `tools/list` call                                                     | `tools.list`                |                                                                                                                                                                                                                                                                                                                                                            |
+| A `tools/call` call                                                     | `tools.call`                |                                                                                                                                                                                                                                                                                                                                                            |
+| Any MCP request sent as an HTTP POST                                    | `transport.streamable_http` |                                                                                                                                                                                                                                                                                                                                                            |
+| Declared `roots`                                                        | `roots.list`                |                                                                                                                                                                                                                                                                                                                                                            |
+| Declared `sampling`                                                     | `sampling.createMessage`    |                                                                                                                                                                                                                                                                                                                                                            |
+| Declared `sampling.tools`                                               | `sampling.tools`            |                                                                                                                                                                                                                                                                                                                                                            |
+| Declared `elicitation` as an empty object, or with `form`               | `elicitation.create`        | An empty object means form mode, as canimcp's Apify import already reads it.                                                                                                                                                                                                                                                                               |
+| Declared `elicitation.url`                                              | `elicitation.url`           |                                                                                                                                                                                                                                                                                                                                                            |
+| A GET-first opening in the deprecated HTTP+SSE style                    | `transport.sse`             | **Reported only, never promoted or ingested.** The probe answers it with 405, so it shows an attempt, not support. A GET carries no `clientInfo`, so it can only be tied to a client through a session id, and the field test shows a false positive: `mcp-remote` running with `--transport http-only` still sent five GET requests without a session id. |
 
 The table has no row for `logging.message`, because the probe advertises no `logging` capability, so it never sends log messages and cannot see whether a client handles them.
 
@@ -78,13 +78,13 @@ One detail for the Apify import, which this spec does not change: `scripts/impor
 
 The sample report's first shape (`ba10e2d77c142287`) is Claude Code 2.1.333. Its capabilities are `roots`, `elicitation` with `form` and `url`, and the `io.modelcontextprotocol/tasks` extension. It called `server/discover`, `tools/list` and `tools/call`. Under the table above, canimcp's ingest would derive these cells, all `yes` with provenance `observed`:
 
-| Feature | Because |
-| --- | --- |
-| `core.stateless` | era `modern` |
-| `core.discovery` | called `server/discover` |
-| `tools.list`, `tools.call` | called both |
-| `transport.streamable_http` | sent its requests as POST |
-| `roots.list` | declared `roots` |
+| Feature                                 | Because                                      |
+| --------------------------------------- | -------------------------------------------- |
+| `core.stateless`                        | era `modern`                                 |
+| `core.discovery`                        | called `server/discover`                     |
+| `tools.list`, `tools.call`              | called both                                  |
+| `transport.streamable_http`             | sent its requests as POST                    |
+| `roots.list`                            | declared `roots`                             |
 | `elicitation.create`, `elicitation.url` | declared `elicitation` with `form` and `url` |
 
 The `tasks` extension produces nothing, by the restraint above. None of these cells is canonical yet, because the field test came from one reporter; section 4 says what it takes.
@@ -222,16 +222,16 @@ A second gap has the same root. A client that speaks only the older HTTP+SSE tra
 
 [`sample-observation-report.json`](sample-observation-report.json) was assembled by hand from the field-test logs, applying the rules above, and validates against the schema sketch below. Every shape came from the field test:
 
-| Shape id | Client that produced it | Version | Revision | Name in the report |
-| --- | --- | --- | --- | --- |
-| `ba10e2d77c142287` | Claude Code | 2.1.333 | `2026-07-28` | published (`claude-code`) |
-| `da98d62f0719e10d` | Cursor 3.34.14 | 1.0.0 | `2025-11-25` | published (`cursor-vscode`) |
-| `f5d80725cd7604c9` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0 | `2025-11-25` | published (`cursor-vscode (via mcp-remote 0.18.3)`) |
-| `8cebec47268d8bf4` | MCP Inspector, Via Proxy | 1.0.6 | `2025-11-25` | suppressed |
-| `21151db702036f4d` | MCP Inspector, Via Proxy | 1.0.9 | `2025-11-25` | suppressed |
-| `d906f5fec5da00ec` | MCP Inspector, legacy era | 2.19.0 | `2025-11-25` | suppressed |
-| `f9745e84bb127769` | MCP Inspector, `--protocol-era auto` | 2.19.0 | `2026-07-28` | suppressed |
-| `cd3efcdd73c878a6` | `mcp-remote`'s connectivity check | 0.0.0 | `2025-11-25` | suppressed |
+| Shape id           | Client that produced it                    | Version | Revision     | Name in the report                                  |
+| ------------------ | ------------------------------------------ | ------- | ------------ | --------------------------------------------------- |
+| `ba10e2d77c142287` | Claude Code                                | 2.1.333 | `2026-07-28` | published (`claude-code`)                           |
+| `da98d62f0719e10d` | Cursor 3.34.14                             | 1.0.0   | `2025-11-25` | published (`cursor-vscode`)                         |
+| `f5d80725cd7604c9` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0   | `2025-11-25` | published (`cursor-vscode (via mcp-remote 0.18.3)`) |
+| `8cebec47268d8bf4` | MCP Inspector, Via Proxy                   | 1.0.6   | `2025-11-25` | suppressed                                          |
+| `21151db702036f4d` | MCP Inspector, Via Proxy                   | 1.0.9   | `2025-11-25` | suppressed                                          |
+| `d906f5fec5da00ec` | MCP Inspector, legacy era                  | 2.19.0  | `2025-11-25` | suppressed                                          |
+| `f9745e84bb127769` | MCP Inspector, `--protocol-era auto`       | 2.19.0  | `2026-07-28` | suppressed                                          |
+| `cd3efcdd73c878a6` | `mcp-remote`'s connectivity check          | 0.0.0   | `2025-11-25` | suppressed                                          |
 
 Three names are published: `claude-code` and `cursor-vscode` are on canimcp's client list, and `cursor-vscode (via mcp-remote 0.18.3)` passes the allowlist check once the proxy suffix is ignored. Every other name is suppressed, because the field test had no reporter labels, so no name reached two. That is the publication rule working as designed: MCP Inspector would be published once canimcp has a record for it or two people report it. The owner agreed that Claude Code, Cursor and MCP Inspector may be named here, and `mcp-remote` is named in the issue itself.
 
@@ -242,6 +242,7 @@ The counts are small: one reporter, no labels, one day, and no shape is corrobor
 Issue #12 turns this sketch into schema version 1. The field names follow issues #5, #12 and #15, so agreeing to the sketch does not commit anyone to names those issues would then change. The sample validates against it with Ajv (draft-07, `allErrors`, strict mode): `npm run validate` in [`tools/spec-checks`](../tools/spec-checks). The same JSON is in [`observation-report.schema.json`](observation-report.schema.json), and a test checks the two copies are identical.
 
 <!-- schema-sketch:start -->
+
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
@@ -270,10 +271,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "observation_window": {
       "type": "object",
-      "required": [
-        "from",
-        "to"
-      ],
+      "required": ["from", "to"],
       "additionalProperties": false,
       "properties": {
         "from": {
@@ -286,12 +284,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "producer": {
       "type": "object",
-      "required": [
-        "name",
-        "url",
-        "commit",
-        "environment"
-      ],
+      "required": ["name", "url", "commit", "environment"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -312,10 +305,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "data_statement": {
       "type": "object",
-      "required": [
-        "personal_data_stored",
-        "details"
-      ],
+      "required": ["personal_data_stored", "details"],
       "additionalProperties": false,
       "properties": {
         "personal_data_stored": {
@@ -352,9 +342,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     "truncatedString": {
       "type": "object",
       "description": "Stored in place of a string longer than 200 characters.",
-      "required": [
-        "_truncated"
-      ],
+      "required": ["_truncated"],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
@@ -411,9 +399,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     "keyPaths": {
       "type": "object",
       "description": "Stands in for a capability value that is not published verbatim: every key path under it, each as a list of key names from the top. The values themselves are never published.",
-      "required": [
-        "key_paths"
-      ],
+      "required": ["key_paths"],
       "additionalProperties": false,
       "properties": {
         "key_paths": {
@@ -431,11 +417,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     "truncatedCapabilities": {
       "type": "object",
       "description": "Stored when the verbatim capabilities exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
-      "required": [
-        "_truncated",
-        "keys",
-        "keys_complete"
-      ],
+      "required": ["_truncated", "keys", "keys_complete"],
       "additionalProperties": false,
       "properties": {
         "_truncated": {
@@ -602,10 +584,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
       },
       "additionalProperties": {
         "type": "object",
-        "required": [
-          "requests",
-          "reporters"
-        ],
+        "required": ["requests", "reporters"],
         "additionalProperties": false,
         "properties": {
           "requests": {
@@ -667,10 +646,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
         },
         "era": {
-          "enum": [
-            "legacy",
-            "modern"
-          ]
+          "enum": ["legacy", "modern"]
         },
         "capabilities": {
           "$ref": "#/definitions/capabilities"
@@ -682,10 +658,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
           "$ref": "#/definitions/transport"
         },
         "fellBackFromModern": {
-          "enum": [
-            true,
-            "unknown"
-          ],
+          "enum": [true, "unknown"],
           "description": "true when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never false."
         },
         "encounters": {
@@ -724,9 +697,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
                 "const": true
               }
             },
-            "required": [
-              "clientInfo_suppressed"
-            ]
+            "required": ["clientInfo_suppressed"]
           },
           "then": {
             "properties": {
@@ -743,11 +714,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "clientSummary": {
       "type": "object",
-      "required": [
-        "clientInfo_name",
-        "reporters",
-        "shape_ids"
-      ],
+      "required": ["clientInfo_name", "reporters", "shape_ids"],
       "additionalProperties": false,
       "properties": {
         "clientInfo_name": {
@@ -770,22 +737,23 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
   }
 }
 ```
+
 <!-- schema-sketch:end -->
 
 ## Questions for Brandon
 
 Each question has a recommended default. A yes, a no or an amendment per question is enough to proceed.
 
-1. **Staging.** Should observations be staged in a separate generated tree, `data/observations/<id>.yaml`, or in a new field on each cell? *Recommended: a separate generated tree*, so client records stay human-edited and staging can be regenerated or discarded without touching them.
-2. **Yes only.** Should observations only ever produce `yes`? *Recommended: yes*, because a missing declaration is not evidence of no support.
-3. **The mapping table.** Does each row of the mapping table in section 3 hold? *Recommended: accept every row as proposed*, with `transport.sse` reported only and no rows for `logging.message`, `subscriptions.listen`, `tasks.*` or `skills.*`.
-4. **Protocol version.** May an observed protocol revision update a client's top-level `protocolVersion`? *Recommended: forward only*; an observed revision older than the recorded one is flagged, not applied.
-5. **Two versions.** Should two client versions count as corroboration only when they come from two distinct reporter labels? *Recommended: yes*; otherwise a maintainer reviews.
-6. **Precedence.** Should `observed` never overwrite a `manual`, `submission` or `conformance` cell, replace `apify` and earlier `observed` cells, and flag every disagreement instead of writing it? *Recommended: yes*, matching how the conformance ingester treats human-owned cells.
-7. **Anomaly limit.** When one report would promote more than a set number of cells for one client, should the ingester flag it and write none of them? *Recommended: yes, with a limit of 5 cells per client per report*, configurable.
-8. **Delivery.** Should canimcp pull the published report, or should the probe push pull requests to canimcp? *Recommended: pull*: a scheduled canimcp workflow fetches the report, so the probe needs no write access to canimcp.
-9. **Placeholder conformance cells.** Two `conformance` cells in `data/clients/cursor-vscode.yaml`, `tools.listChanged` and `sampling.createMessage`, carry exactly the values of the example in `docs/conformance-format.md`: `status: no`, `version_tested: "0.47"`, `last_verified: 2026-06-28` and the run URL `https://github.com/blues/canimcp/actions/runs/1234567890`. The nightly ingest workflow falls back to the bundled sample report when it gets no other, which would explain them. Should they be removed, re-verified, or left as they are? *Recommended: remove them back to `unknown`* unless a real run exists, because they describe the sample fixture, not Cursor.
-10. **Label and badge.** Is "Observed (probe)" the right label, and which badge colour? *Recommended: "Observed (probe)" in slate* (`bg-slate-100 text-slate-800`, with dark-mode variants): a neutral colour that cannot be confused with emerald, which canimcp uses for both the `conformance` badge and `yes` cells, and the text label carries the meaning for colour-blind readers.
-11. **Recorded data.** Is the recorded list in section 6 acceptable within the data categories you allowed in #32? It adds the `clientInfo` title, the arrival time, a random observation id, the encounter id the probe mints, the reply facts, and an optional random reporter label to your list. *Recommended: yes*: none of them names a person, and the label is opt-in, chosen by the developer, and the only way to tell reporters apart without storing IP addresses.
-12. **Where to track the work.** Should the canimcp-side work get its own issues in blues/canimcp, or stay in #32? *Recommended: stay in #32*, with each upstream pull request starting "Refs blues/canimcp#32".
-13. **Hosting.** Is it fine that the endpoint runs on a domain I control rather than under canimcp.dev? *Recommended: yes*. canimcp.dev is on GitHub Pages with DNS at DNSimple, and a Cloudflare Worker on a custom domain needs that domain's zone on Cloudflare, so a canimcp.dev name would mean moving your DNS. It would also put the endpoint's request URIs and client IP addresses in that zone's logs.
+1. **Staging.** Should observations be staged in a separate generated tree, `data/observations/<id>.yaml`, or in a new field on each cell? _Recommended: a separate generated tree_, so client records stay human-edited and staging can be regenerated or discarded without touching them.
+2. **Yes only.** Should observations only ever produce `yes`? _Recommended: yes_, because a missing declaration is not evidence of no support.
+3. **The mapping table.** Does each row of the mapping table in section 3 hold? _Recommended: accept every row as proposed_, with `transport.sse` reported only and no rows for `logging.message`, `subscriptions.listen`, `tasks.*` or `skills.*`.
+4. **Protocol version.** May an observed protocol revision update a client's top-level `protocolVersion`? _Recommended: forward only_; an observed revision older than the recorded one is flagged, not applied.
+5. **Two versions.** Should two client versions count as corroboration only when they come from two distinct reporter labels? _Recommended: yes_; otherwise a maintainer reviews.
+6. **Precedence.** Should `observed` never overwrite a `manual`, `submission` or `conformance` cell, replace `apify` and earlier `observed` cells, and flag every disagreement instead of writing it? _Recommended: yes_, matching how the conformance ingester treats human-owned cells.
+7. **Anomaly limit.** When one report would promote more than a set number of cells for one client, should the ingester flag it and write none of them? _Recommended: yes, with a limit of 5 cells per client per report_, configurable.
+8. **Delivery.** Should canimcp pull the published report, or should the probe push pull requests to canimcp? _Recommended: pull_: a scheduled canimcp workflow fetches the report, so the probe needs no write access to canimcp.
+9. **Placeholder conformance cells.** Two `conformance` cells in `data/clients/cursor-vscode.yaml`, `tools.listChanged` and `sampling.createMessage`, carry exactly the values of the example in `docs/conformance-format.md`: `status: no`, `version_tested: "0.47"`, `last_verified: 2026-06-28` and the run URL `https://github.com/blues/canimcp/actions/runs/1234567890`. The nightly ingest workflow falls back to the bundled sample report when it gets no other, which would explain them. Should they be removed, re-verified, or left as they are? _Recommended: remove them back to `unknown`_ unless a real run exists, because they describe the sample fixture, not Cursor.
+10. **Label and badge.** Is "Observed (probe)" the right label, and which badge colour? _Recommended: "Observed (probe)" in slate_ (`bg-slate-100 text-slate-800`, with dark-mode variants): a neutral colour that cannot be confused with emerald, which canimcp uses for both the `conformance` badge and `yes` cells, and the text label carries the meaning for colour-blind readers.
+11. **Recorded data.** Is the recorded list in section 6 acceptable within the data categories you allowed in #32? It adds the `clientInfo` title, the arrival time, a random observation id, the encounter id the probe mints, the reply facts, and an optional random reporter label to your list. _Recommended: yes_: none of them names a person, and the label is opt-in, chosen by the developer, and the only way to tell reporters apart without storing IP addresses.
+12. **Where to track the work.** Should the canimcp-side work get its own issues in blues/canimcp, or stay in #32? _Recommended: stay in #32_, with each upstream pull request starting "Refs blues/canimcp#32".
+13. **Hosting.** Is it fine that the endpoint runs on a domain I control rather than under canimcp.dev? _Recommended: yes_. canimcp.dev is on GitHub Pages with DNS at DNSimple, and a Cloudflare Worker on a custom domain needs that domain's zone on Cloudflare, so a canimcp.dev name would mean moving your DNS. It would also put the endpoint's request URIs and client IP addresses in that zone's logs.
