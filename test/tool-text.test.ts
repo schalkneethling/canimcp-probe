@@ -69,3 +69,61 @@ describe("tool text", () => {
     expect(lines.some((line) => line.startsWith("Client name:"))).toBe(false);
   });
 });
+
+describe("tool text for every stored form", () => {
+  const linesFor = (changes: Partial<ObservedRequest>) =>
+    describeObservation({ ...observed, ...changes }, FORGET_URL).split("\n");
+
+  it("describes truncated capabilities with their key list", () => {
+    const complete = linesFor({
+      capabilities: { _truncated: true, keys: ["roots"], keys_complete: true },
+    });
+    expect(complete).toContain(
+      'Capabilities: (over 8 KiB, not stored; complete list of top-level keys: ["roots"])',
+    );
+    const partial = linesFor({
+      capabilities: { _truncated: true, keys: [], keys_complete: false },
+    });
+    expect(partial).toContain(
+      "Capabilities: (over 8 KiB, not stored; incomplete list of top-level keys: [])",
+    );
+  });
+
+  it("shows capabilities that only look truncated as what they are", () => {
+    const lookalike = { _truncated: false, keys: ["a"] };
+    expect(linesFor({ capabilities: lookalike })).toContain(
+      `Capabilities: ${JSON.stringify(lookalike)}`,
+    );
+    expect(linesFor({ capabilities: { _type: "string" } })).toContain(
+      'Capabilities: {"_type":"string"}',
+    );
+  });
+
+  it("describes a value that was not a string by its type", () => {
+    expect(linesFor({ method: { _type: "number" } })).toContain(
+      "Method: (a value of type number, not stored)",
+    );
+  });
+
+  it("describes each header fact", () => {
+    const lines = linesFor({
+      headers: {
+        protocolVersion: { present: true, matchesBody: false },
+        method: { present: true, matchesBody: null },
+        name: { present: false, matchesBody: null },
+        sessionId: { present: true },
+      },
+    });
+    expect(lines).toContain("Protocol version header: present, disagrees with the body");
+    expect(lines).toContain("Method header: present, nothing in the body to compare it with");
+    expect(lines).toContain("Name header: absent");
+    expect(lines).toContain("Session id header: present");
+  });
+
+  it("says when there is no label, era or shape", () => {
+    const lines = linesFor({ reporterLabel: null, era: null, shapeId: null });
+    expect(lines).toContain("Reporter label: (none)");
+    expect(lines).toContain("Era: (not known)");
+    expect(lines).toContain("Shape id: (none)");
+  });
+});

@@ -250,3 +250,91 @@ describe("parse error", () => {
     expect(row?.reply).toEqual({ status: 400, errorCode: -32700, negotiatedRevision: null });
   });
 });
+
+describe("routing anchors", () => {
+  it.each(["/x/mcp/r/abcdefgh", "/mcp/r/abcdefgh/extra", "/mcp/", "/mcpx"])(
+    "answers %s with 404",
+    async (path) => {
+      const harness = createHarness();
+      const response = await harness.serve(describeObservationCall({ path }));
+      expect(response.status).toBe(404);
+    },
+  );
+});
+
+describe("Origin edge cases", () => {
+  it("treats an empty Origin as absent, as the SDK does", async () => {
+    const harness = createHarness();
+    const response = await harness.serve(describeObservationCall({ headers: { origin: "" } }));
+    await response.text();
+    await harness.settle();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.has("access-control-allow-origin")).toBe(false);
+    expect(harness.store.rows()[0]?.origin).toBe("absent");
+  });
+
+  it("refuses every browser Origin when the allowlist is not a list of strings", async () => {
+    for (const value of ["localhost", ["localhost", 7], null]) {
+      const harness = createHarness();
+      const probeEnv = { ALLOWED_ORIGIN_HOSTNAMES: value } as unknown as Env;
+      const response = await harness.serveWith(
+        describeObservationCall({ headers: { origin: "http://localhost:6274" } }),
+        probeEnv,
+      );
+      expect(response.status).toBe(403);
+    }
+  });
+});
+
+describe("classifier inputs", () => {
+  it("passes the Mcp-Method header to the classifier", async () => {
+    const harness = createHarness();
+    const response = await harness.serve(
+      describeObservationCall({ headers: { "mcp-method": "tools/list" } }),
+    );
+    await response.text();
+    await harness.settle();
+
+    expect(harness.store.rows()[0]?.classification).toMatchObject({ kind: "reject", code: -32020 });
+    expect(harness.store.rows()[0]?.era).toBeNull();
+  });
+});
+
+describe("edge replies", () => {
+  it.each([
+    ["an unknown path", post("/unknown", "{}"), 404, -32601, "Method not found"],
+    ["a GET", new Request(`${ORIGIN}/mcp`), 405, -32000, "Method not allowed."],
+    [
+      "a wrong Content-Type",
+      post("/mcp", "x", { "content-type": "text/plain" }),
+      415,
+      -32000,
+      "Unsupported Media Type: Content-Type must be application/json",
+    ],
+    ["a body over the cap", post("/mcp", "x".repeat(65_537)), 413, -32000, "Payload Too Large"],
+    ["a body that is not JSON", post("/mcp", "{"), 400, -32700, "Parse error"],
+    [
+      "a disallowed Origin",
+      post("/mcp", "{}", { origin: "https://evil.example" }),
+      403,
+      -32000,
+      "Origin not allowed",
+    ],
+  ])("answers %s with its JSON-RPC error", async (_name, request, status, code, message) => {
+    const harness = createHarness();
+    const response = await harness.serve(request);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ jsonrpc: "2.0", id: null, error: { code, message } });
+  });
+
+  it("records a disallowed Origin as an edge row", async () => {
+    const harness = createHarness();
+    await harness.serve(post("/mcp", "{}", { origin: "https://evil.example" }));
+    await harness.settle();
+    expect(harness.store.rows()[0]?.classification).toEqual({
+      kind: "edge",
+      why: "origin-rejected",
+    });
+  });
+});

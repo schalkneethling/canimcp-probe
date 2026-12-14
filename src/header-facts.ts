@@ -27,6 +27,10 @@ const BASE64_CANONICAL = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9
  * Presence and agreement of the three standard MCP headers, and presence of
  * the session id. The header values are compared here and then dropped: none
  * of them leaves this function.
+ *
+ * The SDK strips spaces and tabs around a value before comparing it
+ * (stripHttpOws). `Headers` has already done that, because the Fetch
+ * standard normalises every header value, so no trimming is needed here.
  */
 export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest["headers"] {
   const message = isObject(body) ? body : undefined;
@@ -43,9 +47,9 @@ export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest[
   const bodyVersion = meta?.[PROTOCOL_VERSION_META_KEY];
 
   return {
-    protocolVersion: fact(headers.get("mcp-protocol-version"), bodyVersion, trimOws),
-    method: fact(headers.get("mcp-method"), method, trimOws),
-    name: fact(headers.get("mcp-name"), bodyName, (value) => decodeSentinel(trimOws(value))),
+    protocolVersion: fact(headers.get("mcp-protocol-version"), bodyVersion),
+    method: fact(headers.get("mcp-method"), method),
+    name: fact(headers.get("mcp-name"), bodyName, decodeSentinel),
     sessionId: { present: headers.has("mcp-session-id") },
   };
 }
@@ -53,25 +57,11 @@ export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest[
 function fact(
   header: string | null,
   bodyValue: unknown,
-  normalise: (value: string) => string | undefined,
+  decode: (value: string) => string | undefined = (value) => value,
 ): HeaderFact {
   if (header === null) return { present: false, matchesBody: null };
   if (typeof bodyValue !== "string") return { present: true, matchesBody: null };
-  return { present: true, matchesBody: normalise(header) === bodyValue };
-}
-
-/**
- * RFC 9110 optional whitespace (space and tab) around a field value, removed in
- * linear time as the SDK's stripHttpOws does (src-Cqbh3MYc.mjs line 5069). A
- * regex with a trailing `[ \t]+$` takes quadratic time on a long run of spaces.
- */
-function trimOws(value: string): string {
-  const isOws = (index: number) => value[index] === " " || value[index] === "\t";
-  let start = 0;
-  while (start < value.length && isOws(start)) start += 1;
-  let end = value.length;
-  while (end > start && isOws(end - 1)) end -= 1;
-  return value.slice(start, end);
+  return { present: true, matchesBody: decode(header) === bodyValue };
 }
 
 /** The SDK's decodeMcpParamValue: `undefined` for a malformed sentinel, which never matches. */

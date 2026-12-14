@@ -181,3 +181,86 @@ describe("accept preference", () => {
     expect(acceptPreference(header)).toBe(preference);
   });
 });
+
+describe("normalise edge cases", () => {
+  it("stores JSON null as not supplied", () => {
+    expect(capString(null)).toBeNull();
+    expect(capCapabilities(null)).toBeNull();
+    const declarations = declarationsOf({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: { _meta: { ...modernEnvelope(), "io.modelcontextprotocol/clientInfo": null } },
+    });
+    expect(declarations.clientInfo).toBeNull();
+  });
+
+  it("keeps nothing from a null body or an initialize without params", () => {
+    const empty = { method: null, protocolRevision: null, clientInfo: null, capabilities: null };
+    expect(declarationsOf(null)).toEqual(empty);
+    expect(declarationsOf({ jsonrpc: "2.0", id: 1, method: "initialize" })).toEqual({
+      ...empty,
+      method: "initialize",
+    });
+  });
+
+  it("computes the shape id as the first 16 hex characters of SHA-256 over canonical JSON", async () => {
+    const { createHash } = await import("node:crypto");
+    const shape = {
+      era: "legacy" as const,
+      protocolRevision: "2025-06-18",
+      clientInfo: null,
+      capabilities: { b: 1, a: 2 },
+    };
+    const expected = createHash("sha256")
+      .update(
+        '{"capabilities":{"a":2,"b":1},"clientInfo":null,"era":"legacy","protocolRevision":"2025-06-18"}',
+      )
+      .digest("hex")
+      .slice(0, 16);
+    expect(await shapeIdOf(shape)).toBe(expected);
+  });
+});
+
+describe("capabilities cap boundary", () => {
+  // The stored value is {"_truncated":true,"keys":[…],"keys_complete":false}.
+  const storedSize = (keys: string[], complete: boolean) =>
+    bytes({ _truncated: true, keys, keys_complete: complete });
+
+  /** Ten short keys and one long last key sized so the stored value is `target` bytes. */
+  function keysFor(target: number): string[] {
+    const keys = Array.from({ length: 10 }, (_, index) => `k${index}`);
+    const withEmpty = storedSize([...keys, ""], false);
+    // The filler counts as characters too, so it stays under the 200-character key limit
+    // only when split across many keys; use several long keys instead.
+    const fillers: string[] = [];
+    let remaining = target - withEmpty;
+    while (remaining > 200) {
+      fillers.push(`f${fillers.length}`.padEnd(150, "f"));
+      remaining = target - storedSize([...keys, ...fillers, ""], false);
+    }
+    return [...keys, ...fillers, "z".padEnd(remaining, "z")];
+  }
+
+  /** Capabilities that hold `keys` plus one more key, so the whole object is over 8 KiB. */
+  const overCap = (keys: string[]) =>
+    Object.fromEntries(
+      [...keys, "overflow".padEnd(150, "o")].map((key) => [key, { pad: "p".repeat(40) }]),
+    );
+
+  it("keeps a key that brings the stored value to exactly 8 KiB", () => {
+    const keys = keysFor(CAPABILITIES_MAX_BYTES);
+    expect(storedSize(keys, false)).toBe(CAPABILITIES_MAX_BYTES);
+    const stored = capCapabilities(overCap(keys)) as { keys: string[]; keys_complete: boolean };
+    expect(stored.keys).toEqual(keys);
+    expect(stored.keys_complete).toBe(false);
+  });
+
+  it("leaves out a key that would bring it to 8 KiB + 1 byte", () => {
+    const keys = keysFor(CAPABILITIES_MAX_BYTES + 1);
+    expect(storedSize(keys, false)).toBe(CAPABILITIES_MAX_BYTES + 1);
+    const stored = capCapabilities(overCap(keys)) as { keys: string[] };
+    expect(stored.keys).toEqual(keys.slice(0, -1));
+    expect(bytes(stored)).toBeLessThanOrEqual(CAPABILITIES_MAX_BYTES);
+  });
+});

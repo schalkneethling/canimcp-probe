@@ -42,6 +42,7 @@ export function createHarness(overrides: Partial<ProbeDependencies> = {}) {
       return handlerCalls;
     },
     serve: (request: Request) => probe.fetch(request, env, ctx),
+    serveWith: (request: Request, otherEnv: Env) => probe.fetch(request, otherEnv, ctx),
     /** Waits for every promise the probe handed to waitUntil. */
     settle: async () => {
       await Promise.all(pending);

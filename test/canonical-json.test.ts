@@ -20,3 +20,11 @@ describe("canonical JSON", () => {
     expect(canonicalJson(deep)).toHaveLength(40_000);
   });
 });
+
+describe("canonical JSON ordering", () => {
+  it("sorts keys received in reverse order", () => {
+    const letters = "zyxwvutsrqponmlkjihgfedcba".split("");
+    const value = Object.fromEntries(letters.map((letter) => [letter, 0]));
+    expect(Object.keys(JSON.parse(canonicalJson(value)))).toEqual([...letters].reverse());
+  });
+});

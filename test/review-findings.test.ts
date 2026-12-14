@@ -4,7 +4,7 @@ import {
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vite-plus/test";
-import { capCapabilities, declarationsOf } from "../src/normalise.ts";
+import { capCapabilities, capString, declarationsOf } from "../src/normalise.ts";
 import {
   BOTH_ACCEPT,
   createHarness,
@@ -56,6 +56,7 @@ describe("caps hold for every stored field", () => {
   it("keeps only the type of capabilities that are not an object", () => {
     expect(capCapabilities("free text from the client")).toEqual({ _type: "string" });
     expect(capCapabilities(["a"])).toEqual({ _type: "array" });
+    expect(capString(["a"])).toEqual({ _type: "array" });
   });
 });
 

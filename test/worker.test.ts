@@ -59,10 +59,24 @@ describe("describe_observation", () => {
       reply: { status: 200, errorCode: null, negotiatedRevision: null },
     });
     expect(lines).toContain(`Observation id: ${row?.observationId}`);
+    expect(lines).toContain(
+      `Delete this observation: POST {"observation_id": "${row?.observationId}"} to https://probe.example.test/forget`,
+    );
     expect(message.result.structuredContent).toMatchObject({
       observationId: row?.observationId,
       protocolRevision: MODERN_VERSION,
     });
+  });
+
+  it("gives two clients that declare different things different shape ids", async () => {
+    const harness = createHarness();
+    await (await harness.serve(describeObservationCall())).text();
+    await (await harness.serve(describeObservationCall({ capabilities: { roots: {} } }))).text();
+    await harness.settle();
+
+    const [first, second] = harness.store.rows();
+    expect(first?.shapeId).toMatch(/^[0-9a-f]{16}$/);
+    expect(second?.shapeId).not.toBe(first?.shapeId);
   });
 
   it("gives every row a fresh random observation id and an arrival time", async () => {
