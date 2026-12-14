@@ -1,12 +1,19 @@
-// The smallest configuration `wrangler types` accepts, so the project gets the
-// Worker types that ADR-0001 chose. Issue #11 adds `main`, bindings, secrets and
-// logging. Every key was checked against node_modules/wrangler/config-schema.json
-// (wrangler 4.160.1).
+// Every key was checked against node_modules/wrangler/config-schema.json
+// (wrangler 4.160.1). Issue #11 adds bindings, secrets, routes and logging; the
+// endpoint is not deployed before issue #9 lands.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "canimcp-probe",
+  "main": "src/worker.ts",
   // The date the spike ran on (docs/adr/0001-sdk-strategy.md, "Compatibility flags").
   "compatibility_date": "2026-11-10",
   // Deliberately empty: the spike found that the SDK needs no flag.
   "compatibility_flags": [],
+  "vars": {
+    // The browser Origins the probe accepts, as lowercase hostnames with no
+    // scheme or port (ADR-0001, evidence 6). A request with no Origin, which is
+    // every non-browser client, is always accepted. Localhost covers MCP
+    // clients that run a local web UI.
+    "ALLOWED_ORIGIN_HOSTNAMES": ["localhost", "127.0.0.1", "[::1]"],
+  },
 }

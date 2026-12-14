@@ -1,0 +1,186 @@
+import {
+  classifyInboundRequest,
+  isJsonContentType,
+  readRequestBody,
+  validateOriginHeader,
+} from "@modelcontextprotocol/server";
+import { classificationOf, eraOf } from "./classification.ts";
+import { jsonRpcError, preflightResponse, routeOf, withCors } from "./edge.ts";
+import { headerFactsOf } from "./header-facts.ts";
+import { acceptPreference, declarationsOf, shapeIdOf } from "./normalise.ts";
+import type { Classification, ObservedRequest, ProbeReply } from "./observation.ts";
+import { replyOf, splitReply } from "./reply.ts";
+import { createSdkHandler, type ProbeHandler } from "./server.ts";
+import type { ObservationStore } from "./store.ts";
+
+/** The probe's own body cap. The SDK's maxRequestBodySize does not apply to a parsedBody (ADR-0001, evidence 3). */
+const MAX_BODY_BYTES = 64 * 1024;
+
+export type ProbeDependencies = {
+  store: ObservationStore;
+  createHandler?: (observed: ObservedRequest, forgetUrl: string) => ProbeHandler;
+  now?: () => Date;
+  newId?: () => string;
+};
+
+type EdgeReason = Extract<Classification, { kind: "edge" }>["why"];
+type Body = { ok: true; value: unknown } | { ok: false; why: EdgeReason };
+
+/**
+ * The probe edge (ADR-0001, "Decision"): check the path and the Origin, read
+ * the body once under a 64 KiB cap, classify it with the SDK, keep the facts
+ * the pilot spec lists, and hand the parsed body to the SDK. Each POST to an
+ * MCP path becomes one row, written once its reply is known.
+ */
+export function createProbe({
+  store,
+  createHandler = createSdkHandler,
+  now = () => new Date(),
+  newId = () => crypto.randomUUID(),
+}: ProbeDependencies): {
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
+} {
+  return {
+    async fetch(request, env, ctx) {
+      const receivedAt = now().toISOString();
+      const url = new URL(request.url);
+      const route = routeOf(url.pathname);
+      if (route === null) return jsonRpcError(404, -32601, "Method not found");
+
+      const httpMethod = request.method.toUpperCase();
+      const originHeader = request.headers.get("origin");
+      const originPresent = originHeader !== null && originHeader !== "";
+      const originAllowed = validateOriginHeader(originHeader, allowedHostnames(env)).ok;
+      const corsOrigin = originPresent && originAllowed ? originHeader : null;
+
+      const observe = async (
+        body: unknown,
+        classification: Classification,
+      ): Promise<ObservedRequest> => {
+        const declarations = declarationsOf(body);
+        const era = eraOf(classification);
+        return {
+          observationId: newId(),
+          receivedAt,
+          reporterLabel: route.label,
+          httpMethod,
+          accept: acceptPreference(request.headers.get("accept")),
+          origin: !originPresent ? "absent" : originAllowed ? "accepted" : "rejected",
+          headers: headerFactsOf(request.headers, body),
+          ...declarations,
+          era,
+          shapeId: await shapeIdOf({ ...declarations, era }),
+          classification,
+        };
+      };
+      const record = (observed: ObservedRequest, reply: Promise<ProbeReply>) => {
+        ctx.waitUntil(
+          reply
+            .then((facts) => store.add({ ...observed, reply: facts }))
+            .catch((error: unknown) => {
+              console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
+            }),
+        );
+      };
+      /** Answers a POST at the edge, before the SDK, and records it without its body. */
+      const answerAtEdge = async (why: EdgeReason, response: Response) => {
+        const body = await response.clone().json();
+        record(
+          await observe(undefined, { kind: "edge", why }),
+          Promise.resolve(replyOf(response.status, body)),
+        );
+        return response;
+      };
+
+      if (!originAllowed) {
+        // A preflight from a disallowed Origin gets no CORS headers, so the
+        // browser stops there. Only a POST becomes a row.
+        const refused = jsonRpcError(403, -32000, "Origin not allowed");
+        return httpMethod === "POST" ? answerAtEdge("origin-rejected", refused) : refused;
+      }
+      if (httpMethod === "OPTIONS") return preflightResponse(corsOrigin);
+      if (httpMethod !== "POST") {
+        // GET and DELETE become rows of their own in issue #6.
+        return withCors(
+          jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" }),
+          corsOrigin,
+        );
+      }
+      if (!isJsonContentType(request.headers.get("content-type"))) {
+        const response = jsonRpcError(
+          415,
+          -32000,
+          "Unsupported Media Type: Content-Type must be application/json",
+        );
+        return withCors(await answerAtEdge("unsupported-media-type", response), corsOrigin);
+      }
+
+      const body = await readBody(request);
+      if (!body.ok) {
+        const response =
+          body.why === "too-large"
+            ? jsonRpcError(413, -32000, "Payload Too Large")
+            : jsonRpcError(400, -32700, "Parse error");
+        return withCors(await answerAtEdge(body.why, response), corsOrigin);
+      }
+
+      const outcome = classifyInboundRequest({
+        httpMethod,
+        ...optionalHeader("protocolVersionHeader", request.headers.get("mcp-protocol-version")),
+        ...optionalHeader("mcpMethodHeader", request.headers.get("mcp-method")),
+        ...optionalHeader("mcpNameHeader", request.headers.get("mcp-name")),
+        body: body.value,
+      });
+      const observed = await observe(body.value, classificationOf(outcome));
+
+      let response: Response;
+      try {
+        const handler = createHandler(observed, `${url.origin}/forget`);
+        response = await handler.fetch(request, { parsedBody: body.value });
+      } catch (error) {
+        console.warn(JSON.stringify({ handlerError: (error as Error)?.name ?? "unknown" }));
+        response = jsonRpcError(500, -32603, "Internal error");
+      }
+      const [clientResponse, reply] = splitReply(response);
+      record(observed, reply);
+      return withCors(clientResponse, corsOrigin);
+    },
+  };
+}
+
+/**
+ * Reads the body once, under the cap. `readRequestBody` refuses a declared
+ * Content-Length over the cap unread and stops a chunked body as soon as it
+ * passes the cap.
+ */
+async function readBody(request: Request): Promise<Body> {
+  let text: string;
+  try {
+    const read = await readRequestBody(request, MAX_BODY_BYTES);
+    if (read.tooLarge) return { ok: false, why: "too-large" };
+    text = read.text;
+  } catch {
+    return { ok: false, why: "unreadable-body" };
+  }
+  if (text.length === 0) return { ok: false, why: "empty-body" };
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, why: "invalid-json" };
+  }
+}
+
+/**
+ * The Origin hostnames the probe accepts, in the form validateOriginHeader
+ * takes: lowercase hostnames with no scheme or port (ADR-0001, evidence 6). A
+ * value that is not a list of strings allows no browser Origin at all.
+ */
+function allowedHostnames(env: Env): string[] {
+  const value: unknown = env.ALLOWED_ORIGIN_HOSTNAMES;
+  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : [];
+}
+
+/** Spreads `{ [key]: value }` only when the header is present, for exactOptionalPropertyTypes. */
+function optionalHeader<K extends string>(key: K, value: string | null): { [P in K]?: string } {
+  return (value === null ? {} : { [key]: value }) as { [P in K]?: string };
+}

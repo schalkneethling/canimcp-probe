@@ -17,8 +17,21 @@ vp run quality
 `worker-configuration.d.ts`. `vp run quality` runs `vp check` (format, lint, and type check),
 `vp test`, Stylelint, HTML Validate, Knip, and the Varlock schema check. CI runs the same command.
 
+## Run the probe locally
+
+```bash
+pnpm exec wrangler dev --local
+```
+
+This serves the probe at `http://localhost:8787/mcp`, with rows kept in memory until the process
+stops. Add it to an MCP client as a Streamable HTTP server and ask the client to call
+`describe_observation`.
+
 ## Where things live
 
+- `src/` holds the Worker. `src/probe.ts` is the HTTP edge, and `src/privacy-lists.json` is the
+  recorded and never-recorded lists from the pilot spec, which a test keeps in step with
+  `docs/pilot-spec.md`.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.
 - `scenarios/` holds each issue's acceptance criteria as Cucumber scenarios.
 - `spikes/` holds frozen spike code, kept as evidence for the decision records. The root checks

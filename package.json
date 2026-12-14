@@ -22,6 +22,9 @@
     "repo:controls:apply": "node scripts/repository-controls.mjs --apply",
     "quality": "vp check && vp test --passWithNoTests && pnpm lint:styles && pnpm lint:html && pnpm knip && pnpm env:load"
   },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.3.1"
+  },
   "devDependencies": {
     "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
     "@stryker-mutator/core": "^10.1.1",
