@@ -98,7 +98,6 @@ describe("unsupported version", () => {
       kind: "modern",
       messageKind: "request",
       era: "legacy",
-      revision: "1999-01-01",
     });
   });
 

@@ -34,7 +34,11 @@ export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest[
   const meta = isObject(params?.["_meta"]) ? params["_meta"] : undefined;
   const method = typeof message?.["method"] === "string" ? message["method"] : undefined;
 
-  const nameField = method !== undefined ? MCP_NAME_SOURCE[method] : undefined;
+  // Own keys only, as the SDK checks, so a method such as `toString` has no source.
+  const nameField =
+    method !== undefined && Object.hasOwn(MCP_NAME_SOURCE, method)
+      ? MCP_NAME_SOURCE[method]
+      : undefined;
   const bodyName = nameField !== undefined ? params?.[nameField] : undefined;
   const bodyVersion = meta?.[PROTOCOL_VERSION_META_KEY];
 
@@ -56,9 +60,18 @@ function fact(
   return { present: true, matchesBody: normalise(header) === bodyValue };
 }
 
-/** RFC 9110 optional whitespace (space and tab) around a field value. */
+/**
+ * RFC 9110 optional whitespace (space and tab) around a field value, removed in
+ * linear time as the SDK's stripHttpOws does (src-Cqbh3MYc.mjs line 5069). A
+ * regex with a trailing `[ \t]+$` takes quadratic time on a long run of spaces.
+ */
 function trimOws(value: string): string {
-  return value.replace(/^[ \t]+|[ \t]+$/g, "");
+  const isOws = (index: number) => value[index] === " " || value[index] === "\t";
+  let start = 0;
+  while (start < value.length && isOws(start)) start += 1;
+  let end = value.length;
+  while (end > start && isOws(end - 1)) end -= 1;
+  return value.slice(start, end);
 }
 
 /** The SDK's decodeMcpParamValue: `undefined` for a malformed sentinel, which never matches. */

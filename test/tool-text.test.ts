@@ -23,7 +23,7 @@ const observed: ObservedRequest = {
   clientInfo: { name: "test-client", version: "1.2.3", title: "" },
   capabilities: { roots: { listChanged: true }, elicitation: { form: {}, url: {} } },
   shapeId: "0123456789abcdef",
-  classification: { kind: "modern", messageKind: "request", era: "modern", revision: "2026-07-28" },
+  classification: { kind: "modern", messageKind: "request", era: "modern" },
 };
 
 describe("tool text", () => {

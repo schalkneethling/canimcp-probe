@@ -57,8 +57,11 @@ export function createProbe({
         body: unknown,
         classification: Classification,
       ): Promise<ObservedRequest> => {
-        const declarations = declarationsOf(body);
+        const declarations = declarationsOf(body, classification);
         const era = eraOf(classification);
+        // A row the probe answered itself carries no declarations, so it has
+        // no shape; a hash of all-null fields would count as one in aggregates.
+        const answeredAtEdge = classification.kind === "edge";
         return {
           observationId: newId(),
           receivedAt,
@@ -69,7 +72,7 @@ export function createProbe({
           headers: headerFactsOf(request.headers, body),
           ...declarations,
           era,
-          shapeId: await shapeIdOf({ ...declarations, era }),
+          shapeId: answeredAtEdge ? null : await shapeIdOf({ ...declarations, era }),
           classification,
         };
       };
@@ -131,9 +134,16 @@ export function createProbe({
         ...optionalHeader("mcpNameHeader", request.headers.get("mcp-name")),
         body: body.value,
       });
-      const observed = await observe(body.value, classificationOf(outcome));
-
+      let observed: ObservedRequest;
       let response: Response;
+      try {
+        observed = await observe(body.value, classificationOf(outcome));
+      } catch (error) {
+        // The request is still answered, but without a row, because the facts
+        // could not be computed.
+        console.warn(JSON.stringify({ observeError: (error as Error)?.name ?? "unknown" }));
+        return withCors(jsonRpcError(500, -32603, "Internal error"), corsOrigin);
+      }
       try {
         const handler = createHandler(observed, `${url.origin}/forget`);
         response = await handler.fetch(request, { parsedBody: body.value });

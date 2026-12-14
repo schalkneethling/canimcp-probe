@@ -4,8 +4,10 @@ import type { Classification, ObservedRequest } from "./observation.ts";
 /**
  * Copies the SDK's outcome into the probe's own type. The classified message,
  * the rejection message and its data are left behind, because each can carry
- * client text. A legacy route's `requestedVersion` is left behind too: it can
- * come from the MCP-Protocol-Version header, whose value is never stored.
+ * client text. A legacy route's `requestedVersion` and a modern route's
+ * `revision` are left behind too: either can come from the MCP-Protocol-Version
+ * header, whose value is never stored, and neither is capped. The row's
+ * `protocolRevision` holds the version the body names, capped.
  */
 export function classificationOf(outcome: InboundClassificationOutcome): Classification {
   switch (outcome.kind) {
@@ -16,9 +18,6 @@ export function classificationOf(outcome: InboundClassificationOutcome): Classif
         kind: "modern",
         messageKind: outcome.messageKind,
         era: outcome.classification.era,
-        ...(outcome.classification.revision !== undefined && {
-          revision: outcome.classification.revision,
-        }),
       };
     case "reject":
       return {

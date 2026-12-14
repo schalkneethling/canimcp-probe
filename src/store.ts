@@ -19,7 +19,9 @@ export function createInMemoryStore(): ObservationStore & {
   const rows: Observation[] = [];
   return {
     async add(observation) {
-      rows.push(structuredClone(observation));
+      // A JSON round trip, as a database column would hold it. structuredClone
+      // overflows the stack on capabilities nested thousands deep.
+      rows.push(JSON.parse(JSON.stringify(observation)) as Observation);
     },
     rows: () => rows,
   };

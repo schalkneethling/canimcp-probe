@@ -46,7 +46,6 @@ export type Classification =
       kind: "modern";
       messageKind: "request" | "notification";
       era: "legacy" | "modern";
-      revision?: string;
     }
   | {
       kind: "reject";
@@ -99,7 +98,8 @@ export type ObservedRequest = {
   clientInfo: StoredClientInfo | null;
   /** Verbatim up to 8 KiB; `null` when the client sent none. */
   capabilities: unknown;
-  shapeId: string;
+  /** `null` on a row the probe answered itself, which carries no declarations. */
+  shapeId: string | null;
   classification: Classification;
 };
 

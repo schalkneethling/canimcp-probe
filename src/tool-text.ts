@@ -27,7 +27,7 @@ export function describeObservation(observed: ObservedRequest, forgetUrl: string
     ["Accept", observed.accept],
     ["Origin", observed.origin],
     ["Reporter label", observed.reporterLabel ?? "(none)"],
-    ["Shape id", observed.shapeId],
+    ["Shape id", observed.shapeId ?? "(none)"],
     ["Retention", `this row is deleted after ${RETENTION_DAYS} days`],
     [
       "Delete this observation",

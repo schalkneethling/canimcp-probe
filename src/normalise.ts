@@ -6,6 +6,7 @@ import {
 import { canonicalJson } from "./canonical-json.ts";
 import type {
   AcceptPreference,
+  Classification,
   ObservedRequest,
   StoredClientInfo,
   StoredString,
@@ -39,10 +40,13 @@ export function capString(value: unknown): StoredString {
  * `keys_complete` is false if any key was left out.
  */
 export function capCapabilities(value: unknown): unknown {
-  if (value === undefined) return null;
+  if (value === undefined || value === null) return null;
+  // Capabilities are an object by the MCP schema. Anything else could be free
+  // text, so only its type is kept, as for a string field that is not a string.
+  if (!isObject(value)) return { _type: Array.isArray(value) ? "array" : typeof value };
   if (byteLength(JSON.stringify(value)) <= CAPABILITIES_MAX_BYTES) return value;
 
-  const received = isObject(value) ? Object.keys(value) : [];
+  const received = Object.keys(value);
   const keys: string[] = [];
   // Measured with `false`, the longer of the two flags, so the final value fits
   // whichever flag it ends with.
@@ -68,15 +72,17 @@ type Declarations = Pick<
 
 /**
  * The declarations a body carries. A legacy `initialize` carries them in its
- * params; every modern request carries them in its `_meta` envelope. Nothing
- * else in the body is read, so tool arguments never reach a stored row.
+ * params; every request on the modern route, `initialize` included, carries
+ * them in its `_meta` envelope, because the SDK routes an `initialize` with a
+ * valid envelope as modern (src-Cqbh3MYc.mjs line 5188). Nothing else in the
+ * body is read, so tool arguments never reach a stored row.
  */
-export function declarationsOf(body: unknown): Declarations {
+export function declarationsOf(body: unknown, classification?: Classification): Declarations {
   const message = isObject(body) ? body : undefined;
   const params = isObject(message?.["params"]) ? message["params"] : undefined;
   const meta = isObject(params?.["_meta"]) ? params["_meta"] : undefined;
   const method = message?.["method"];
-  const fromInitialize = method === "initialize";
+  const fromInitialize = method === "initialize" && classification?.kind !== "modern";
   const source = fromInitialize ? params : meta;
   return {
     method: capString(method),
