@@ -28,6 +28,13 @@ export type StoredClientInfo = {
  */
 export type HeaderFact = { present: boolean; matchesBody: boolean | null };
 
+/**
+ * How the probe stored a client's capabilities: as sent, as the key list that
+ * replaces capabilities over 8 KiB, or as the type of a value that was not an
+ * object. `null` when the client sent none.
+ */
+export type CapabilitiesForm = "verbatim" | "key-list" | "type-only" | null;
+
 export type AcceptPreference = "json" | "sse" | "both" | "neither";
 
 /**
@@ -98,6 +105,12 @@ export type ObservedRequest = {
   clientInfo: StoredClientInfo | null;
   /** Verbatim up to 8 KiB; `null` when the client sent none. */
   capabilities: unknown;
+  /**
+   * Which form `capabilities` holds. Kept apart from the value, because a
+   * client can send capabilities that look like the probe's own key list or
+   * type marker, and those are stored verbatim.
+   */
+  capabilitiesStoredAs: CapabilitiesForm;
   /** `null` on a row the probe answered itself, which carries no declarations. */
   shapeId: string | null;
   classification: Classification;

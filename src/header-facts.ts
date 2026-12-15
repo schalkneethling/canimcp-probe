@@ -1,5 +1,4 @@
-import { PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
-import { isObject } from "./normalise.ts";
+import { declarationSourceOf, isObject } from "./normalise.ts";
 import type { HeaderFact, ObservedRequest } from "./observation.ts";
 
 /**
@@ -35,7 +34,6 @@ const BASE64_CANONICAL = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9
 export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest["headers"] {
   const message = isObject(body) ? body : undefined;
   const params = isObject(message?.["params"]) ? message["params"] : undefined;
-  const meta = isObject(params?.["_meta"]) ? params["_meta"] : undefined;
   const method = typeof message?.["method"] === "string" ? message["method"] : undefined;
 
   // Own keys only, as the SDK checks, so a method such as `toString` has no source.
@@ -44,7 +42,9 @@ export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest[
       ? MCP_NAME_SOURCE[method]
       : undefined;
   const bodyName = nameField !== undefined ? params?.[nameField] : undefined;
-  const bodyVersion = meta?.[PROTOCOL_VERSION_META_KEY];
+  // The revision the body declares, from the same place the stored row reads
+  // it: params for a legacy initialize, the envelope otherwise.
+  const bodyVersion = declarationSourceOf(body).protocolRevision;
 
   return {
     protocolVersion: fact(headers.get("mcp-protocol-version"), bodyVersion),

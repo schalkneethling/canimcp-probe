@@ -1,4 +1,5 @@
 import {
+  classifyInboundRequest,
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
@@ -6,7 +7,7 @@ import {
 import { canonicalJson } from "./canonical-json.ts";
 import type {
   AcceptPreference,
-  Classification,
+  CapabilitiesForm,
   ObservedRequest,
   StoredClientInfo,
   StoredString,
@@ -67,33 +68,74 @@ export function capCapabilities(value: unknown): unknown {
 
 type Declarations = Pick<
   ObservedRequest,
-  "method" | "protocolRevision" | "clientInfo" | "capabilities"
+  "method" | "protocolRevision" | "clientInfo" | "capabilities" | "capabilitiesStoredAs"
 >;
 
+/** Where a body keeps its declarations, as {@link declarationSourceOf} finds them. */
+export type DeclarationSource = {
+  method: unknown;
+  /** The declared protocol revision, before it is capped. */
+  protocolRevision: unknown;
+  clientInfo: unknown;
+  capabilities: unknown;
+};
+
 /**
- * The declarations a body carries. A legacy `initialize` carries them in its
- * params; every request on the modern route, `initialize` included, carries
- * them in its `_meta` envelope, because the SDK routes an `initialize` with a
- * valid envelope as modern (src-Cqbh3MYc.mjs line 5188). Nothing else in the
- * body is read, so tool arguments never reach a stored row.
+ * Where a body keeps its declarations. A legacy `initialize` keeps them in its
+ * params; every request on the modern route, `initialize` included, keeps them
+ * in its `_meta` envelope.
+ *
+ * The SDK routes an `initialize` as legacy unless it carries a valid modern
+ * envelope (classifyRequestBody in src-Cqbh3MYc.mjs), and the envelope check
+ * it uses is not exported. So the body is classified on its own, with no
+ * headers: without headers there is nothing to cross-check, and the route
+ * depends on the envelope alone. A header that fails a cross-check then
+ * rejects the request without moving where its declarations are read.
  */
-export function declarationsOf(body: unknown, classification?: Classification): Declarations {
+export function declarationSourceOf(body: unknown): DeclarationSource {
   const message = isObject(body) ? body : undefined;
   const params = isObject(message?.["params"]) ? message["params"] : undefined;
   const meta = isObject(params?.["_meta"]) ? params["_meta"] : undefined;
   const method = message?.["method"];
-  const fromInitialize = method === "initialize" && classification?.kind !== "modern";
-  const source = fromInitialize ? params : meta;
+  const inParams =
+    method === "initialize" &&
+    classifyInboundRequest({ httpMethod: "POST", body: message }).kind !== "modern";
+  return inParams
+    ? {
+        method,
+        protocolRevision: params?.["protocolVersion"],
+        clientInfo: params?.["clientInfo"],
+        capabilities: params?.["capabilities"],
+      }
+    : {
+        method,
+        protocolRevision: meta?.[PROTOCOL_VERSION_META_KEY],
+        clientInfo: meta?.[CLIENT_INFO_META_KEY],
+        capabilities: meta?.[CLIENT_CAPABILITIES_META_KEY],
+      };
+}
+
+/**
+ * The declarations a body carries, capped for storage. Nothing else in the
+ * body is read, so tool arguments never reach a stored row.
+ */
+export function declarationsOf(body: unknown): Declarations {
+  const source = declarationSourceOf(body);
+  const capabilities = capCapabilities(source.capabilities);
   return {
-    method: capString(method),
-    protocolRevision: capString(
-      fromInitialize ? params?.["protocolVersion"] : meta?.[PROTOCOL_VERSION_META_KEY],
-    ),
-    clientInfo: clientInfoOf(source?.[fromInitialize ? "clientInfo" : CLIENT_INFO_META_KEY]),
-    capabilities: capCapabilities(
-      source?.[fromInitialize ? "capabilities" : CLIENT_CAPABILITIES_META_KEY],
-    ),
+    method: capString(source.method),
+    protocolRevision: capString(source.protocolRevision),
+    clientInfo: clientInfoOf(source.clientInfo),
+    capabilities,
+    capabilitiesStoredAs: capabilitiesFormOf(source.capabilities, capabilities),
   };
+}
+
+/** `capCapabilities` returns the very object it was given only when it keeps it verbatim. */
+function capabilitiesFormOf(received: unknown, stored: unknown): CapabilitiesForm {
+  if (stored === null) return null;
+  if (!isObject(received)) return "type-only";
+  return stored === received ? "verbatim" : "key-list";
 }
 
 function clientInfoOf(value: unknown): StoredClientInfo | null {
@@ -112,18 +154,34 @@ function clientInfoOf(value: unknown): StoredClientInfo | null {
  * key order never changes it.
  */
 export async function shapeIdOf(
-  shape: Pick<ObservedRequest, "era" | "protocolRevision" | "clientInfo" | "capabilities">,
+  shape: Pick<
+    ObservedRequest,
+    "era" | "protocolRevision" | "clientInfo" | "capabilities" | "capabilitiesStoredAs"
+  >,
 ): Promise<string> {
   const canonical = canonicalJson({
     era: shape.era,
     protocolRevision: shape.protocolRevision,
     clientInfo: shape.clientInfo,
-    capabilities: shape.capabilities,
+    capabilities: shapeCapabilities(shape),
   });
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(canonical));
   return [...new Uint8Array(digest).slice(0, 8)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/**
+ * Capabilities as the shape id sees them. A key list is stored in the order
+ * received, which canonical JSON keeps, because it is an array; sorted here, so
+ * two clients that send the same keys in another order share a shape.
+ */
+function shapeCapabilities(
+  shape: Pick<ObservedRequest, "capabilities" | "capabilitiesStoredAs">,
+): unknown {
+  if (shape.capabilitiesStoredAs !== "key-list") return shape.capabilities;
+  const list = shape.capabilities as TruncatedCapabilities;
+  return { ...list, keys: list.keys.toSorted() };
 }
 
 /**

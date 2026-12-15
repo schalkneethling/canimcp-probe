@@ -22,6 +22,7 @@ const observed: ObservedRequest = {
   era: "modern",
   clientInfo: { name: "test-client", version: "1.2.3", title: "" },
   capabilities: { roots: { listChanged: true }, elicitation: { form: {}, url: {} } },
+  capabilitiesStoredAs: "verbatim",
   shapeId: "0123456789abcdef",
   classification: { kind: "modern", messageKind: "request", era: "modern" },
 };
@@ -45,6 +46,7 @@ describe("tool text", () => {
         ...observed,
         clientInfo: { name: { _truncated: true }, version: null, title: "" },
         capabilities: null,
+        capabilitiesStoredAs: null,
       },
       FORGET_URL,
     ).split("\n");
@@ -77,26 +79,35 @@ describe("tool text for every stored form", () => {
   it("describes truncated capabilities with their key list", () => {
     const complete = linesFor({
       capabilities: { _truncated: true, keys: ["roots"], keys_complete: true },
+      capabilitiesStoredAs: "key-list",
     });
     expect(complete).toContain(
       'Capabilities: (over 8 KiB, not stored; complete list of top-level keys: ["roots"])',
     );
     const partial = linesFor({
       capabilities: { _truncated: true, keys: [], keys_complete: false },
+      capabilitiesStoredAs: "key-list",
     });
     expect(partial).toContain(
       "Capabilities: (over 8 KiB, not stored; incomplete list of top-level keys: [])",
     );
   });
 
-  it("shows capabilities that only look truncated as what they are", () => {
-    const lookalike = { _truncated: false, keys: ["a"] };
-    expect(linesFor({ capabilities: lookalike })).toContain(
+  it("shows capabilities a client sent in the probe's own forms as what they are", () => {
+    // Small enough to be stored verbatim, so the text must not call it truncated.
+    const lookalike = { _truncated: true, keys: ["a"], keys_complete: true };
+    expect(linesFor({ capabilities: lookalike, capabilitiesStoredAs: "verbatim" })).toContain(
       `Capabilities: ${JSON.stringify(lookalike)}`,
     );
-    expect(linesFor({ capabilities: { _type: "string" } })).toContain(
-      'Capabilities: {"_type":"string"}',
-    );
+    expect(
+      linesFor({ capabilities: { _type: "string" }, capabilitiesStoredAs: "verbatim" }),
+    ).toContain('Capabilities: {"_type":"string"}');
+  });
+
+  it("describes capabilities that were not an object by their type", () => {
+    expect(
+      linesFor({ capabilities: { _type: "string" }, capabilitiesStoredAs: "type-only" }),
+    ).toContain("Capabilities: (a value of type string, not stored)");
   });
 
   it("describes a value that was not a string by its type", () => {

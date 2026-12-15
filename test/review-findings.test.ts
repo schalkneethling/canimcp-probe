@@ -9,6 +9,7 @@ import {
   BOTH_ACCEPT,
   createHarness,
   modernEnvelope,
+  MODERN_VERSION,
   modernRequest,
   ORIGIN,
   post,
@@ -125,17 +126,86 @@ describe("declarations follow the SDK's route", () => {
         },
       },
     };
-    const modern = { kind: "modern", messageKind: "request", era: "modern" } as const;
 
-    expect(declarationsOf(body, modern)).toEqual({
+    expect(declarationsOf(body)).toEqual({
       method: "initialize",
       protocolRevision: "2026-07-28",
       clientInfo: { name: "from-envelope", version: "1", title: null },
       capabilities: { sampling: {} },
+      capabilitiesStoredAs: "verbatim",
     });
-    expect(declarationsOf(body, { kind: "legacy", reason: "initialize" }).protocolRevision).toBe(
-      "2025-06-18",
+  });
+
+  it("reads a legacy initialize from its params", () => {
+    const body = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        clientInfo: { name: "from-params", version: "0" },
+        capabilities: { roots: {} },
+      },
+    };
+    expect(declarationsOf(body)).toMatchObject({
+      protocolRevision: "2025-06-18",
+      clientInfo: { name: "from-params", version: "0", title: null },
+      capabilities: { roots: {} },
+    });
+  });
+
+  it("keeps a modern initialize's declarations when a header gets it rejected", async () => {
+    // CodeRabbit on PR 28: an Mcp-Method header that disagrees with the body
+    // makes the SDK reject the request, which must not move where the
+    // declarations are read from.
+    const harness = createHarness();
+    const response = await harness.serve(
+      modernRequest("initialize", {}, { headers: { "mcp-method": "tools/list" } }),
     );
+    await response.text();
+    await harness.settle();
+
+    const row = harness.store.rows()[0];
+    expect(row?.classification).toMatchObject({ kind: "reject" });
+    expect(row).toMatchObject({
+      protocolRevision: MODERN_VERSION,
+      clientInfo: { name: "test-client", version: "1.2.3", title: null },
+      capabilities: {},
+    });
+  });
+});
+
+describe("header facts follow the declarations", () => {
+  it("compares a legacy initialize's MCP-Protocol-Version with its params", async () => {
+    // CodeRabbit on PR 28: the revision a legacy initialize declares sits in
+    // params.protocolVersion, not in an envelope.
+    const harness = createHarness();
+    const initialize = (header: string) =>
+      new Request(`${ORIGIN}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: BOTH_ACCEPT,
+          "mcp-protocol-version": header,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "c", version: "1" },
+          },
+        }),
+      });
+    await (await harness.serve(initialize("2025-06-18"))).text();
+    await (await harness.serve(initialize("2025-03-26"))).text();
+    await harness.settle();
+
+    const [agrees, disagrees] = harness.store.rows();
+    expect(agrees?.headers.protocolVersion).toEqual({ present: true, matchesBody: true });
+    expect(disagrees?.headers.protocolVersion).toEqual({ present: true, matchesBody: false });
   });
 });
 

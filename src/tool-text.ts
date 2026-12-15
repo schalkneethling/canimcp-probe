@@ -1,6 +1,10 @@
-import type { HeaderFact, ObservedRequest, StoredString } from "./observation.ts";
+import type {
+  HeaderFact,
+  ObservedRequest,
+  StoredString,
+  TruncatedCapabilities,
+} from "./observation.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
-import { isObject } from "./normalise.ts";
 
 /** Pilot spec, section 6. Issue #7 implements the purge. */
 const RETENTION_DAYS = 90;
@@ -18,7 +22,7 @@ export function describeObservation(observed: ObservedRequest, forgetUrl: string
     ["Era", observed.era ?? "(not known)"],
     ["Method", storedString(observed.method)],
     ...clientInfoLines(observed.clientInfo),
-    ["Capabilities", capabilities(observed.capabilities)],
+    ["Capabilities", capabilities(observed)],
     ["Protocol version header", headerFact(observed.headers.protocolVersion)],
     ["Method header", headerFact(observed.headers.method)],
     ["Name header", headerFact(observed.headers.name)],
@@ -59,11 +63,15 @@ function storedString(value: StoredString): string {
   return `(a value of type ${value._type}, not stored)`;
 }
 
-function capabilities(value: unknown): string {
-  if (value === null) return "(not sent)";
-  if (isObject(value) && value["_truncated"] === true && Array.isArray(value["keys"])) {
-    const complete = value["keys_complete"] === true ? "complete" : "incomplete";
-    return `(over 8 KiB, not stored; ${complete} list of top-level keys: ${JSON.stringify(value["keys"])})`;
+/** Read by the form the probe recorded, never by the value's own keys, which the client chose. */
+function capabilities(observed: ObservedRequest): string {
+  const { capabilities: value, capabilitiesStoredAs: form } = observed;
+  if (form === null) return "(not sent)";
+  if (form === "type-only") return storedString(value as { _type: string });
+  if (form === "key-list") {
+    const list = value as TruncatedCapabilities;
+    const complete = list.keys_complete ? "complete" : "incomplete";
+    return `(over 8 KiB, not stored; ${complete} list of top-level keys: ${JSON.stringify(list.keys)})`;
   }
   return JSON.stringify(value);
 }

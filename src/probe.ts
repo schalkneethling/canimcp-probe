@@ -57,7 +57,7 @@ export function createProbe({
         body: unknown,
         classification: Classification,
       ): Promise<ObservedRequest> => {
-        const declarations = declarationsOf(body, classification);
+        const declarations = declarationsOf(body);
         const era = eraOf(classification);
         // A row the probe answered itself carries no declarations, so it has
         // no shape; a hash of all-null fields would count as one in aggregates.

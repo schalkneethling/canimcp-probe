@@ -1,4 +1,4 @@
-import { CLIENT_INFO_META_KEY } from "@modelcontextprotocol/server";
+import { CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vite-plus/test";
 import {
   acceptPreference,
@@ -9,6 +9,22 @@ import {
   shapeIdOf,
 } from "../src/normalise.ts";
 import { modernEnvelope } from "./helpers.ts";
+
+/** A tools/list body on the modern route whose envelope carries `capabilities`, or none when undefined. */
+function modernRequestBody(capabilities: unknown) {
+  const { [CLIENT_CAPABILITIES_META_KEY]: _default, ...meta } = modernEnvelope();
+  return {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list",
+    params: {
+      _meta:
+        capabilities === undefined
+          ? meta
+          : { ...meta, [CLIENT_CAPABILITIES_META_KEY]: capabilities },
+    },
+  };
+}
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -128,6 +144,7 @@ describe("clientInfo", () => {
       protocolRevision: "2025-11-25",
       clientInfo: { name: "legacy-client", version: "0.1.0", title: "Legacy" },
       capabilities: { roots: {} },
+      capabilitiesStoredAs: "verbatim",
     });
   });
 
@@ -137,6 +154,7 @@ describe("clientInfo", () => {
       protocolRevision: null,
       clientInfo: null,
       capabilities: null,
+      capabilitiesStoredAs: null,
     });
   });
 });
@@ -147,6 +165,7 @@ describe("shape id", () => {
     protocolRevision: "2026-07-28",
     clientInfo: { name: "c", version: "1", title: null },
     capabilities,
+    capabilitiesStoredAs: "verbatim" as const,
   });
 
   it("ignores key order and changes with one key", async () => {
@@ -159,6 +178,26 @@ describe("shape id", () => {
     expect(first).toMatch(/^[0-9a-f]{16}$/);
     expect(reordered).toBe(first);
     expect(oneMore).not.toBe(first);
+  });
+
+  it("ignores the received order of a key list", async () => {
+    const big = "x".repeat(CAPABILITIES_MAX_BYTES);
+    const forward = declarationsOf(modernRequestBody({ a: big, b: {} }));
+    const reversed = declarationsOf(modernRequestBody({ b: {}, a: big }));
+
+    // Stored in the order received, as the pilot spec says.
+    expect(forward.capabilities).toEqual({
+      _truncated: true,
+      keys: ["a", "b"],
+      keys_complete: true,
+    });
+    expect(reversed.capabilities).toEqual({
+      _truncated: true,
+      keys: ["b", "a"],
+      keys_complete: true,
+    });
+    const era = "modern" as const;
+    expect(await shapeIdOf({ ...reversed, era })).toBe(await shapeIdOf({ ...forward, era }));
   });
 
   it("ignores key order inside nested objects", async () => {
@@ -196,7 +235,13 @@ describe("normalise edge cases", () => {
   });
 
   it("keeps nothing from a null body or an initialize without params", () => {
-    const empty = { method: null, protocolRevision: null, clientInfo: null, capabilities: null };
+    const empty = {
+      method: null,
+      protocolRevision: null,
+      clientInfo: null,
+      capabilities: null,
+      capabilitiesStoredAs: null,
+    };
     expect(declarationsOf(null)).toEqual(empty);
     expect(declarationsOf({ jsonrpc: "2.0", id: 1, method: "initialize" })).toEqual({
       ...empty,
@@ -211,6 +256,7 @@ describe("normalise edge cases", () => {
       protocolRevision: "2025-06-18",
       clientInfo: null,
       capabilities: { b: 1, a: 2 },
+      capabilitiesStoredAs: "verbatim" as const,
     };
     const expected = createHash("sha256")
       .update(
@@ -262,5 +308,21 @@ describe("capabilities cap boundary", () => {
     const stored = capCapabilities(overCap(keys)) as { keys: string[] };
     expect(stored.keys).toEqual(keys.slice(0, -1));
     expect(bytes(stored)).toBeLessThanOrEqual(CAPABILITIES_MAX_BYTES);
+  });
+});
+
+describe("capabilities form", () => {
+  it.each([
+    ["absent", undefined, null],
+    ["not an object", "free text", "type-only"],
+    ["within the cap", { roots: {} }, "verbatim"],
+    [
+      "shaped like the key list but within the cap",
+      { _truncated: true, keys: ["a"], keys_complete: true },
+      "verbatim",
+    ],
+    ["over the cap", { a: "x".repeat(CAPABILITIES_MAX_BYTES) }, "key-list"],
+  ])("records capabilities %s", (_name, capabilities, form) => {
+    expect(declarationsOf(modernRequestBody(capabilities)).capabilitiesStoredAs).toBe(form);
   });
 });
