@@ -1,0 +1,29 @@
+{
+  "recorded": [
+    "protocol revision, as sent",
+    "clientInfo name, version and title",
+    "declared capabilities, verbatim",
+    "header presence and match facts (whether a header was present, and whether it matched the body), never the header value",
+    "the JSON-RPC method",
+    "the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)",
+    "whether an Origin header was present, and whether the probe accepted it",
+    "the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated",
+    "the date and time the request arrived",
+    "an optional reporter label, from the endpoint path",
+    "a random observation id",
+    "the session id the probe minted, used as the encounter id that joins a legacy session's requests"
+  ],
+  "recordedRules": [
+    "Every stored string is capped at 200 characters, including each string inside capabilities. Over the cap, the stored value is {\"_truncated\": true}.",
+    "Capabilities are capped at 8 KiB. Over the cap, the stored value is {\"_truncated\": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out."
+  ],
+  "neverRecorded": [
+    "IP address, or any hash of it",
+    "User-Agent",
+    "Authorization and Cookie headers",
+    "the Mcp-Name value, because it can be a resource URI",
+    "the Origin value",
+    "a session id the probe did not mint",
+    "tool arguments, or any other part of a request body beyond the declarations above"
+  ]
+}

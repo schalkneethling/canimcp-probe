@@ -14,7 +14,7 @@ Feature: Repository scaffold for canimcp-probe
     Given a fresh clone of the repository
     When `vp install`, `vp check` and `vp test` run
     Then all three pass
-    And `vp test` runs exactly one placeholder test
+    And `vp test` finds and runs the test suite
 
   # Check: the "CI" workflow's run on the pull request. Locally,
   # `zizmor .github/` runs only the offline audits; with a token in GH_TOKEN

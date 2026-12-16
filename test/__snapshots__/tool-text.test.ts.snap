@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tool text > is one Label: value pair per line, with no alignment and no tables 1`] = `
+"Observation id: 6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b
+Received at: 2026-12-14T09:30:00.000Z
+Protocol revision: 2026-07-28
+Era: modern
+Method: tools/call
+Client name: test-client
+Client version: 1.2.3
+Client title: ""
+Capabilities: {"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}}
+Protocol version header: present, agrees with the body
+Method header: present, agrees with the body
+Name header: absent
+Session id header: absent
+HTTP method: POST
+Accept: both
+Origin: absent
+Reporter label: my_label-01
+Shape id: 0123456789abcdef
+Retention: the probe stores this observation after it replies, and deletes it after 90 days
+Delete this observation: POST {"observation_id": "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"} to https://probe.example.test/forget
+Never recorded: IP address, or any hash of it; User-Agent; Authorization and Cookie headers; the Mcp-Name value, because it can be a resource URI; the Origin value; a session id the probe did not mint; tool arguments, or any other part of a request body beyond the declarations above"
+`;
