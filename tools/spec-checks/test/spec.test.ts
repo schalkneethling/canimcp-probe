@@ -61,7 +61,7 @@ describe("the privacy section", () => {
       "- an optional reporter label, from the endpoint path",
       "- a random observation id",
       "- the session id the probe minted, used as the encounter id that joins a legacy session's requests",
-      'Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.',
+      'Every stored string is capped at 200 characters, including each string inside capabilities. Over the cap, the stored value is {"_truncated": true}.',
       'Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.',
     ]);
   });

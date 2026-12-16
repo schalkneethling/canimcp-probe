@@ -7,7 +7,6 @@ import {
 import { canonicalJson } from "./canonical-json.ts";
 import type {
   AcceptPreference,
-  CapabilitiesForm,
   ObservedRequest,
   StoredClientInfo,
   StoredString,
@@ -34,26 +33,41 @@ export function capString(value: unknown): StoredString {
   return characterLength(value) > STRING_MAX_CHARACTERS ? { _truncated: true } : value;
 }
 
+/** Stored capabilities, and which of the three forms they take. */
+export type StoredCapabilities = Pick<ObservedRequest, "capabilities" | "capabilitiesStoredAs">;
+
 /**
- * Capabilities verbatim when their JSON fits in 8 KiB. Over the cap, the
- * top-level keys in the order received: a key over 200 characters is left out,
- * and keys are added until one more would take the stored value over 8 KiB.
- * `keys_complete` is false if any key was left out.
+ * Capabilities as the probe stores them (pilot spec, section 6). Every string
+ * inside them is capped at 200 characters first, like any other stored string.
+ * The result is kept whole when its JSON fits in 8 KiB. Over the cap, only the
+ * top-level keys are kept, in the order received: a key over 200 characters is
+ * left out, and keys are added until one more would take the stored value over
+ * 8 KiB. `keys_complete` is false if any key was left out.
  */
-export function capCapabilities(value: unknown): unknown {
-  if (value === undefined || value === null) return null;
+export function storeCapabilities(received: unknown): StoredCapabilities {
+  if (received === undefined || received === null) {
+    return { capabilities: null, capabilitiesStoredAs: null };
+  }
   // Capabilities are an object by the MCP schema. Anything else could be free
   // text, so only its type is kept, as for a string field that is not a string.
-  if (!isObject(value)) return { _type: Array.isArray(value) ? "array" : typeof value };
-  if (byteLength(JSON.stringify(value)) <= CAPABILITIES_MAX_BYTES) return value;
+  if (!isObject(received)) {
+    return {
+      capabilities: { _type: Array.isArray(received) ? "array" : typeof received },
+      capabilitiesStoredAs: "type-only",
+    };
+  }
+  const value = capNestedStrings(received);
+  if (byteLength(JSON.stringify(value)) <= CAPABILITIES_MAX_BYTES) {
+    return { capabilities: value, capabilitiesStoredAs: "verbatim" };
+  }
 
-  const received = Object.keys(value);
+  const topLevelKeys = Object.keys(value);
   const keys: string[] = [];
   // Measured with `false`, the longer of the two flags, so the final value fits
   // whichever flag it ends with.
   const sizeWith = (candidate: string[]) =>
     byteLength(JSON.stringify({ _truncated: true, keys: candidate, keys_complete: false }));
-  for (const key of received) {
+  for (const key of topLevelKeys) {
     if (characterLength(key) > STRING_MAX_CHARACTERS) continue;
     if (sizeWith([...keys, key]) > CAPABILITIES_MAX_BYTES) break;
     keys.push(key);
@@ -61,9 +75,42 @@ export function capCapabilities(value: unknown): unknown {
   const truncated: TruncatedCapabilities = {
     _truncated: true,
     keys,
-    keys_complete: keys.length === received.length,
+    keys_complete: keys.length === topLevelKeys.length,
   };
-  return truncated;
+  return { capabilities: truncated, capabilitiesStoredAs: "key-list" };
+}
+
+/** The stored value alone, for callers that do not need its form. */
+export function capCapabilities(received: unknown): unknown {
+  return storeCapabilities(received).capabilities;
+}
+
+/**
+ * A copy of `root` with every string value over 200 characters replaced by
+ * `{ _truncated: true }`, at any depth and inside arrays. Keys and their order
+ * are kept. It walks with its own stack, not recursion, so capabilities nested
+ * thousands deep cannot overflow the call stack. Properties are defined rather
+ * than assigned, so a key named `__proto__` stays an ordinary key.
+ */
+function capNestedStrings(root: Record<string, unknown>): Record<string, unknown> {
+  const copy: Record<string, unknown> = {};
+  const stack: Array<[source: object, target: object]> = [[root, copy]];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    const [source, target] = next;
+    for (const [key, child] of Object.entries(source)) {
+      let stored: unknown = child;
+      if (typeof child === "string") stored = capString(child);
+      else if (Array.isArray(child)) stack.push([child, (stored = [])]);
+      else if (isObject(child)) stack.push([child, (stored = {})]);
+      Object.defineProperty(target, key, {
+        value: stored,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return copy;
 }
 
 type Declarations = Pick<
@@ -121,21 +168,12 @@ export function declarationSourceOf(body: unknown): DeclarationSource {
  */
 export function declarationsOf(body: unknown): Declarations {
   const source = declarationSourceOf(body);
-  const capabilities = capCapabilities(source.capabilities);
   return {
     method: capString(source.method),
     protocolRevision: capString(source.protocolRevision),
     clientInfo: clientInfoOf(source.clientInfo),
-    capabilities,
-    capabilitiesStoredAs: capabilitiesFormOf(source.capabilities, capabilities),
+    ...storeCapabilities(source.capabilities),
   };
-}
-
-/** `capCapabilities` returns the very object it was given only when it keeps it verbatim. */
-function capabilitiesFormOf(received: unknown, stored: unknown): CapabilitiesForm {
-  if (stored === null) return null;
-  if (!isObject(received)) return "type-only";
-  return stored === received ? "verbatim" : "key-list";
 }
 
 function clientInfoOf(value: unknown): StoredClientInfo | null {

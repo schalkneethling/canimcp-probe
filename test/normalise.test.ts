@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   acceptPreference,
   capCapabilities,
+  storeCapabilities,
   capString,
   CAPABILITIES_MAX_BYTES,
   declarationsOf,
@@ -29,9 +30,15 @@ function modernRequestBody(capabilities: unknown) {
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /** Capabilities whose serialised size is exactly `size` bytes: {"x":"aaa…"}. */
+/**
+ * `{ x: [...] }` whose JSON is exactly `size` bytes. It is filled with short
+ * strings, because a string over 200 characters would itself be capped.
+ */
 function capabilitiesOfSize(size: number): Record<string, unknown> {
-  const overhead = bytes({ x: "" });
-  return { x: "a".repeat(size - overhead) };
+  const filler: string[] = [];
+  const remaining = () => size - bytes({ x: [...filler, ""] });
+  while (remaining() > 200) filler.push("a".repeat(190));
+  return { x: [...filler, "a".repeat(remaining())] };
 }
 
 describe("caps", () => {
@@ -181,7 +188,7 @@ describe("shape id", () => {
   });
 
   it("ignores the received order of a key list", async () => {
-    const big = "x".repeat(CAPABILITIES_MAX_BYTES);
+    const big = capabilitiesOfSize(CAPABILITIES_MAX_BYTES)["x"];
     const forward = declarationsOf(modernRequestBody({ a: big, b: {} }));
     const reversed = declarationsOf(modernRequestBody({ b: {}, a: big }));
 
@@ -321,8 +328,57 @@ describe("capabilities form", () => {
       { _truncated: true, keys: ["a"], keys_complete: true },
       "verbatim",
     ],
-    ["over the cap", { a: "x".repeat(CAPABILITIES_MAX_BYTES) }, "key-list"],
+    ["over the cap", { a: capabilitiesOfSize(CAPABILITIES_MAX_BYTES + 1)["x"] }, "key-list"],
   ])("records capabilities %s", (_name, capabilities, form) => {
     expect(declarationsOf(modernRequestBody(capabilities)).capabilitiesStoredAs).toBe(form);
+  });
+});
+
+describe("strings inside capabilities", () => {
+  it("caps a long string at any depth, inside arrays too, and keeps the rest", () => {
+    const long = "p".repeat(201);
+    const capabilities = {
+      roots: { listChanged: true },
+      experimental: { vendor: { path: long, kept: "short", list: [long, "ok", 3] } },
+    };
+    expect(storeCapabilities(capabilities)).toEqual({
+      capabilities: {
+        roots: { listChanged: true },
+        experimental: {
+          vendor: {
+            path: { _truncated: true },
+            kept: "short",
+            list: [{ _truncated: true }, "ok", 3],
+          },
+        },
+      },
+      capabilitiesStoredAs: "verbatim",
+    });
+  });
+
+  it("keeps a string of exactly 200 characters, counted as code points", () => {
+    const exact = "😀".repeat(200);
+    expect(capCapabilities({ experimental: { note: exact } })).toEqual({
+      experimental: { note: exact },
+    });
+  });
+
+  it("keeps key order, and a key named __proto__ as an ordinary key", () => {
+    const capabilities = JSON.parse('{"b":{"__proto__":{"x":"y"}},"a":{}}') as Record<
+      string,
+      unknown
+    >;
+    const stored = capCapabilities(capabilities) as Record<string, Record<string, unknown>>;
+    expect(Object.keys(stored)).toEqual(["b", "a"]);
+    expect(Object.hasOwn(stored["b"] ?? {}, "__proto__")).toBe(true);
+    expect(JSON.stringify(stored)).toBe('{"b":{"__proto__":{"x":"y"}},"a":{}}');
+  });
+
+  it("caps strings before measuring, so one long string no longer forces a key list", () => {
+    const capabilities = { roots: {}, experimental: { blob: "x".repeat(CAPABILITIES_MAX_BYTES) } };
+    expect(storeCapabilities(capabilities)).toEqual({
+      capabilities: { roots: {}, experimental: { blob: { _truncated: true } } },
+      capabilitiesStoredAs: "verbatim",
+    });
   });
 });
