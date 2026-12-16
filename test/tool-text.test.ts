@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ObservedRequest } from "../src/observation.ts";
+import type { EncounterView } from "../src/encounter.ts";
+import type { Observation, ObservedRequest } from "../src/observation.ts";
 import { describeObservation } from "../src/tool-text.ts";
 
 const FORGET_URL = "https://probe.example.test/forget";
@@ -15,8 +16,9 @@ const observed: ObservedRequest = {
     protocolVersion: { present: true, matchesBody: true },
     method: { present: true, matchesBody: true },
     name: { present: false, matchesBody: null },
-    sessionId: { present: false },
+    sessionId: "absent",
   },
+  encounterId: null,
   method: "tools/call",
   protocolRevision: "2026-07-28",
   era: "modern",
@@ -122,13 +124,13 @@ describe("tool text for every stored form", () => {
         protocolVersion: { present: true, matchesBody: false },
         method: { present: true, matchesBody: null },
         name: { present: false, matchesBody: null },
-        sessionId: { present: true },
+        sessionId: "foreign",
       },
     });
     expect(lines).toContain("Protocol version header: present, disagrees with the body");
     expect(lines).toContain("Method header: present, nothing in the body to compare it with");
     expect(lines).toContain("Name header: absent");
-    expect(lines).toContain("Session id header: present");
+    expect(lines).toContain("Session id header: present, not minted by the probe");
   });
 
   it("says when there is no label, era or shape", () => {
@@ -136,5 +138,125 @@ describe("tool text for every stored form", () => {
     expect(lines).toContain("Reporter label: (none)");
     expect(lines).toContain("Era: (not known)");
     expect(lines).toContain("Shape id: (none)");
+  });
+});
+
+describe("tool text for a legacy session", () => {
+  const legacyCall: ObservedRequest = {
+    ...observed,
+    headers: {
+      protocolVersion: { present: true, matchesBody: null },
+      method: { present: false, matchesBody: null },
+      name: { present: false, matchesBody: null },
+      sessionId: "minted",
+    },
+    encounterId: "00112233445566778899aabbccddeeff",
+    protocolRevision: null,
+    era: "legacy",
+    clientInfo: null,
+    capabilities: null,
+    capabilitiesStoredAs: null,
+    classification: { kind: "legacy", reason: "no-claim" },
+  };
+  const initialize: Observation = {
+    ...legacyCall,
+    observationId: "1a2b3c4d-0000-4000-8000-000000000000",
+    receivedAt: "2026-12-14T09:29:59.000Z",
+    method: "initialize",
+    headers: { ...legacyCall.headers, sessionId: "absent" },
+    protocolRevision: "2025-06-18",
+    clientInfo: { name: "legacy-client", version: "0.9.0", title: null },
+    capabilities: { roots: { listChanged: true } },
+    capabilitiesStoredAs: "verbatim",
+    classification: { kind: "legacy", reason: "initialize" },
+    reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },
+  };
+  const joined: EncounterView = {
+    sessionId: "minted",
+    initialize,
+    sentInitialized: true,
+    methods: ["initialize", "notifications/initialized", "GET", "tools/call"],
+  };
+
+  it("keeps one Label: value pair per line, a slash in a label included", () => {
+    const text = describeObservation(legacyCall, FORGET_URL, joined);
+    for (const line of text.split("\n")) {
+      expect(line).toMatch(/^[A-Z][A-Za-z/ ]*: \S/);
+    }
+    expect(text).toMatchSnapshot();
+  });
+
+  it("shows the joined declaration and what else the client did", () => {
+    const lines = describeObservation(legacyCall, FORGET_URL, joined).split("\n");
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "Session id header: minted by the probe",
+        "Echoed session id: yes",
+        "Declaration: joined to this session's initialize request",
+        "Negotiated version: 2025-06-18",
+        "Declared protocol revision: 2025-06-18",
+        "Declared client name: legacy-client",
+        "Declared client version: 0.9.0",
+        "Declared client title: (not sent)",
+        'Declared capabilities: {"roots":{"listChanged":true}}',
+        "Sent notifications/initialized: yes",
+        "Method sequence: initialize, notifications/initialized, GET, tools/call",
+      ]),
+    );
+  });
+
+  it("quotes a method the client sent that is not a plain token, so it cannot break the line", () => {
+    const lines = describeObservation(legacyCall, FORGET_URL, {
+      ...joined,
+      methods: ["initialize", "evil, method\nInjected: yes", { _truncated: true }],
+    }).split("\n");
+    expect(lines).toContain(
+      'Method sequence: initialize, "evil, method\\nInjected: yes", (longer than 200 characters, not stored)',
+    );
+    expect(lines).not.toContain("Injected: yes");
+  });
+
+  it("says no when the client sent no notifications/initialized", () => {
+    const lines = describeObservation(legacyCall, FORGET_URL, {
+      ...joined,
+      sentInitialized: false,
+    }).split("\n");
+    expect(lines).toContain("Sent notifications/initialized: no");
+  });
+
+  it("shows a declaration that sent no clientInfo", () => {
+    const lines = describeObservation(legacyCall, FORGET_URL, {
+      ...joined,
+      initialize: { ...initialize, clientInfo: null },
+    }).split("\n");
+    expect(lines).toContain("Declared client info: (not sent)");
+  });
+
+  it.each([
+    [
+      "absent",
+      "the client did not send back the Mcp-Session-Id the probe minted on initialize",
+      "no",
+    ],
+    ["foreign", "the Mcp-Session-Id the client sent was not minted by the probe", "no"],
+    ["minted", "the probe has no initialize request stored for this session", "yes"],
+  ] as const)(
+    "explains an unjoined request whose session id is %s",
+    (sessionId, reason, echoed) => {
+      const lines = describeObservation(
+        { ...legacyCall, headers: { ...legacyCall.headers, sessionId } },
+        FORGET_URL,
+        { sessionId, initialize: null, sentInitialized: false, methods: ["tools/call"] },
+      ).split("\n");
+      expect(lines).toContain(`Echoed session id: ${echoed}`);
+      expect(lines).toContain(`Declaration: not joined, because ${reason}`);
+      expect(lines.some((line) => line.startsWith("Method sequence"))).toBe(false);
+    },
+  );
+
+  it("adds no session lines to a modern request", () => {
+    const text = describeObservation(observed, FORGET_URL);
+    expect(text).not.toContain("Echoed session id");
+    expect(text).not.toContain("Declaration:");
   });
 });

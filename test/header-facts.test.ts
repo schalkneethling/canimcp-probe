@@ -9,7 +9,7 @@ const body = (method: string, params: Record<string, unknown> = {}) => ({
   params: { ...params, _meta: modernEnvelope() },
 });
 const facts = (headers: Record<string, string>, message: unknown) =>
-  headerFactsOf(new Headers(headers), message);
+  headerFactsOf(new Headers(headers), message, "absent");
 
 describe("header facts", () => {
   it("records an absent header as absent, with nothing compared", () => {

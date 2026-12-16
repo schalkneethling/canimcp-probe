@@ -1,11 +1,19 @@
 import type { Observation } from "./observation.ts";
 
 /**
- * Where rows go. Rows are written once and never updated, so the store needs
- * only `add`. Issue #7 adds a D1 implementation of the same type.
+ * Where rows go. Rows are written once and never updated, so the store has
+ * `add` and a read, and no way to change a row. Issue #7 adds a D1
+ * implementation of the same type.
  */
 export type ObservationStore = {
   add(observation: Observation): Promise<void>;
+  /**
+   * Every row of one legacy encounter. Once `add` has resolved, its row must
+   * be returned here: the probe waits for the initialize row's `add` before
+   * sending the minted session id, so the session's later requests can join
+   * it. Other rows are written after their reply and may arrive late.
+   */
+  getEncounter(encounterId: string): Promise<readonly Observation[]>;
 };
 
 /**
@@ -22,6 +30,9 @@ export function createInMemoryStore(): ObservationStore & {
       // A JSON round trip, as a database column would hold it. structuredClone
       // overflows the stack on capabilities nested thousands deep.
       rows.push(JSON.parse(JSON.stringify(observation)) as Observation);
+    },
+    async getEncounter(encounterId) {
+      return rows.filter((row) => row.encounterId === encounterId);
     },
     rows: () => rows,
   };

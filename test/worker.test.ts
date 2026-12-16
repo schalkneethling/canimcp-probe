@@ -53,8 +53,9 @@ describe("describe_observation", () => {
         protocolVersion: { present: true, matchesBody: true },
         method: { present: true, matchesBody: true },
         name: { present: true, matchesBody: true },
-        sessionId: { present: false },
+        sessionId: "absent",
       },
+      encounterId: null,
       classification: { kind: "modern", messageKind: "request", era: "modern" },
       reply: { status: 200, errorCode: null, negotiatedRevision: null },
     });

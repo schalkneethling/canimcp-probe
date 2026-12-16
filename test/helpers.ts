@@ -11,6 +11,8 @@ export const ORIGIN = "https://probe.example.test";
 export const MODERN_VERSION = "2026-07-28";
 export const BOTH_ACCEPT = "application/json, text/event-stream";
 export const ALLOWED_HOSTNAMES = ["localhost", "inspector.example.test"];
+/** A test-only signing key for minted session ids, 64 hex characters as `openssl rand -hex 32` makes. */
+export const SESSION_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 /**
  * A probe wired to the real SDK handler and an in-memory store, with every
@@ -22,13 +24,16 @@ export function createHarness(overrides: Partial<ProbeDependencies> = {}) {
   let handlerCalls = 0;
   const probe = createProbe({
     store,
-    createHandler: (observation, forgetUrl) => {
+    createHandler: (observation, forgetUrl, encounter) => {
       handlerCalls += 1;
-      return createSdkHandler(observation, forgetUrl);
+      return createSdkHandler(observation, forgetUrl, encounter);
     },
     ...overrides,
   });
-  const env = { ALLOWED_ORIGIN_HOSTNAMES: ALLOWED_HOSTNAMES } as unknown as Env;
+  const env = {
+    ALLOWED_ORIGIN_HOSTNAMES: ALLOWED_HOSTNAMES,
+    SESSION_ID_KEY: SESSION_KEY,
+  } as unknown as Env;
   const ctx = {
     waitUntil: (promise: Promise<unknown>) => {
       pending.push(promise);
@@ -116,4 +121,57 @@ export async function messagesOf(response: Response): Promise<unknown[]> {
 
 export function serialisedStore(store: ReturnType<typeof createInMemoryStore>): string {
   return JSON.stringify(store.rows());
+}
+
+export const LEGACY_VERSION = "2025-06-18";
+
+type LegacyOptions = {
+  sessionId?: string;
+  accept?: string;
+  headers?: Record<string, string>;
+};
+
+/**
+ * A legacy JSON-RPC message, as a client of the 2025 revisions sends it: no
+ * `_meta` envelope, and after initialize an MCP-Protocol-Version header. A
+ * notification (no `id`) is sent when `id` is null.
+ */
+export function legacyRequest(
+  method: string,
+  params: Record<string, unknown> | undefined,
+  { sessionId, accept = BOTH_ACCEPT, headers = {} }: LegacyOptions = {},
+  id: number | null = 1,
+): Request {
+  const message = {
+    jsonrpc: "2.0",
+    ...(id === null ? {} : { id }),
+    method,
+    ...(params === undefined ? {} : { params }),
+  };
+  return post("/mcp", JSON.stringify(message), {
+    accept,
+    ...(method === "initialize" ? {} : { "mcp-protocol-version": LEGACY_VERSION }),
+    ...(sessionId === undefined ? {} : { "mcp-session-id": sessionId }),
+    ...headers,
+  });
+}
+
+export function legacyInitialize(
+  capabilities: Record<string, unknown> = { roots: { listChanged: true } },
+  { version = LEGACY_VERSION, ...options }: LegacyOptions & { version?: string } = {},
+) {
+  return legacyRequest(
+    "initialize",
+    {
+      protocolVersion: version,
+      capabilities,
+      clientInfo: { name: "legacy-client", version: "0.9.0" },
+    },
+    options,
+  );
+}
+
+/** A non-POST request to /mcp, with the session id when one is given. */
+export function bareRequest(method: string, headers: Record<string, string> = {}) {
+  return new Request(`${ORIGIN}/mcp`, { method, headers });
 }

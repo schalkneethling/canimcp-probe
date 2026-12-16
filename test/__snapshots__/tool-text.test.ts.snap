@@ -23,3 +23,35 @@ Retention: the probe stores this observation after it replies, and deletes it af
 Delete this observation: POST {"observation_id": "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"} to https://probe.example.test/forget
 Never recorded: IP address, or any hash of it; User-Agent; Authorization and Cookie headers; the Mcp-Name value, because it can be a resource URI; the Origin value; a session id the probe did not mint; tool arguments, or any other part of a request body beyond the declarations above"
 `;
+
+exports[`tool text for a legacy session > keeps one Label: value pair per line, a slash in a label included 1`] = `
+"Observation id: 6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b
+Received at: 2026-12-14T09:30:00.000Z
+Protocol revision: (not sent)
+Era: legacy
+Method: tools/call
+Client info: (not sent)
+Capabilities: (not sent)
+Protocol version header: present, nothing in the body to compare it with
+Method header: absent
+Name header: absent
+Session id header: minted by the probe
+Echoed session id: yes
+Declaration: joined to this session's initialize request
+Negotiated version: 2025-06-18
+Declared protocol revision: 2025-06-18
+Declared client name: legacy-client
+Declared client version: 0.9.0
+Declared client title: (not sent)
+Declared capabilities: {"roots":{"listChanged":true}}
+Sent notifications/initialized: yes
+Method sequence: initialize, notifications/initialized, GET, tools/call
+HTTP method: POST
+Accept: both
+Origin: absent
+Reporter label: my_label-01
+Shape id: 0123456789abcdef
+Retention: the probe stores this observation after it replies, and deletes it after 90 days
+Delete this observation: POST {"observation_id": "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"} to https://probe.example.test/forget
+Never recorded: IP address, or any hash of it; User-Agent; Authorization and Cookie headers; the Mcp-Name value, because it can be a resource URI; the Origin value; a session id the probe did not mint; tool arguments, or any other part of a request body beyond the declarations above"
+`;

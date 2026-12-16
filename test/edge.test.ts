@@ -50,7 +50,7 @@ describe("routing", () => {
   });
 
   it.each(["GET", "DELETE"])(
-    "answers %s with 405 and Allow: POST, and stores nothing",
+    "answers %s with 405 and Allow: POST, and records it as a row of its own",
     async (method) => {
       const harness = createHarness();
       const response = await harness.serve(new Request(`${ORIGIN}/mcp`, { method }));
@@ -58,7 +58,9 @@ describe("routing", () => {
 
       expect(response.status).toBe(405);
       expect(response.headers.get("allow")).toBe("POST");
-      expect(harness.store.rows()).toHaveLength(0);
+      expect(harness.store.rows()).toMatchObject([
+        { httpMethod: method, classification: { kind: "legacy", reason: "http-method" } },
+      ]);
     },
   );
 

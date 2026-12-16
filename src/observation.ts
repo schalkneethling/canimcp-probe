@@ -35,6 +35,13 @@ export type HeaderFact = { present: boolean; matchesBody: boolean | null };
  */
 export type CapabilitiesForm = "verbatim" | "key-list" | "type-only" | null;
 
+/**
+ * The Mcp-Session-Id header, reduced to whether it was sent and whether the
+ * probe minted it. A value the probe did not mint is never kept (pilot spec,
+ * section 6), so `foreign` is all that remains of it.
+ */
+export type SessionIdFact = "absent" | "minted" | "foreign";
+
 export type AcceptPreference = "json" | "sse" | "both" | "neither";
 
 /**
@@ -95,9 +102,14 @@ export type ObservedRequest = {
     protocolVersion: HeaderFact;
     method: HeaderFact;
     name: HeaderFact;
-    /** Presence only: a session id the probe did not mint is never recorded. */
-    sessionId: { present: boolean };
+    sessionId: SessionIdFact;
   };
+  /**
+   * The encounter this request belongs to: the random part of the session id
+   * the probe minted, either echoed by the client or minted on this request's
+   * own legacy InitializeResult. `null` when there is neither.
+   */
+  encounterId: string | null;
   method: StoredString;
   protocolRevision: StoredString;
   era: "legacy" | "modern" | null;
