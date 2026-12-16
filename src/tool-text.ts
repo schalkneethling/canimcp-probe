@@ -32,7 +32,12 @@ export function describeObservation(observed: ObservedRequest, forgetUrl: string
     ["Origin", observed.origin],
     ["Reporter label", observed.reporterLabel ?? "(none)"],
     ["Shape id", observed.shapeId ?? "(none)"],
-    ["Retention", `this row is deleted after ${RETENTION_DAYS} days`],
+    // The row is written after this reply is sent (issue #6: rows are written
+    // once the reply is known), so the text promises the write, not a stored row.
+    [
+      "Retention",
+      `the probe stores this observation after it replies, and deletes it after ${RETENTION_DAYS} days`,
+    ],
     [
       "Delete this observation",
       `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
