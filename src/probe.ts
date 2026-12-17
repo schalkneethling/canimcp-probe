@@ -6,11 +6,13 @@ import {
 } from "@modelcontextprotocol/server";
 import { classificationOf, eraOf } from "./classification.ts";
 import { jsonRpcError, preflightResponse, routeOf, withCors } from "./edge.ts";
+import { encounterViewOf, type EncounterView } from "./encounter.ts";
 import { headerFactsOf } from "./header-facts.ts";
 import { acceptPreference, declarationsOf, shapeIdOf } from "./normalise.ts";
-import type { Classification, ObservedRequest, ProbeReply } from "./observation.ts";
+import type { Classification, Observation, ObservedRequest, ProbeReply } from "./observation.ts";
 import { replyOf, splitReply } from "./reply.ts";
 import { createSdkHandler, type ProbeHandler } from "./server.ts";
+import { mintSessionId, readSessionId, sessionKeyOf } from "./session-id.ts";
 import type { ObservationStore } from "./store.ts";
 
 /** The probe's own body cap. The SDK's maxRequestBodySize does not apply to a parsedBody (ADR-0001, evidence 3). */
@@ -18,7 +20,11 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 export type ProbeDependencies = {
   store: ObservationStore;
-  createHandler?: (observed: ObservedRequest, forgetUrl: string) => ProbeHandler;
+  createHandler?: (
+    observed: ObservedRequest,
+    forgetUrl: string,
+    encounter: EncounterView | null,
+  ) => ProbeHandler;
   now?: () => Date;
   newId?: () => string;
 };
@@ -52,6 +58,10 @@ export function createProbe({
       const originPresent = originHeader !== null && originHeader !== "";
       const originAllowed = validateOriginHeader(originHeader, allowedHostnames(env)).ok;
       const corsOrigin = originPresent && originAllowed ? originHeader : null;
+      // Imported only when a request is observed, so OPTIONS and a rejected
+      // Origin cost no key import or signature check.
+      let sessionKey: Promise<CryptoKey | null> | undefined;
+      const signingKey = () => (sessionKey ??= sessionKeyOf(env.SESSION_ID_KEY));
 
       const observe = async (
         body: unknown,
@@ -59,9 +69,14 @@ export function createProbe({
       ): Promise<ObservedRequest> => {
         const declarations = declarationsOf(body);
         const era = eraOf(classification);
-        // A row the probe answered itself carries no declarations, so it has
-        // no shape; a hash of all-null fields would count as one in aggregates.
-        const answeredAtEdge = classification.kind === "edge";
+        // A request with no body (one the probe answered at the edge, a GET or
+        // a DELETE) declares nothing, so it has no shape; a hash of all-null
+        // fields would count as one in aggregates.
+        const declaresNothing = body === undefined;
+        const session = await readSessionId(
+          request.headers.get("mcp-session-id"),
+          await signingKey(),
+        );
         return {
           observationId: newId(),
           receivedAt,
@@ -69,26 +84,39 @@ export function createProbe({
           httpMethod,
           accept: acceptPreference(request.headers.get("accept")),
           origin: !originPresent ? "absent" : originAllowed ? "accepted" : "rejected",
-          headers: headerFactsOf(request.headers, body),
+          headers: headerFactsOf(request.headers, body, session.fact),
+          encounterId: session.encounterId,
           ...declarations,
           era,
-          shapeId: answeredAtEdge ? null : await shapeIdOf({ ...declarations, era }),
+          shapeId: declaresNothing ? null : await shapeIdOf({ ...declarations, era }),
           classification,
         };
       };
-      const record = (observed: ObservedRequest, reply: Promise<ProbeReply>) => {
-        ctx.waitUntil(
-          reply
-            .then((facts) => store.add({ ...observed, reply: facts }))
-            .catch((error: unknown) => {
+      /**
+       * Writes the row once its reply is known. The returned promise tells a
+       * caller that waits for it whether the row was stored; a failed write is
+       * logged and never thrown, so the client is still answered.
+       */
+      const record = (
+        observed: ObservedRequest,
+        reply: ProbeReply | Promise<ProbeReply>,
+      ): Promise<boolean> => {
+        const write = Promise.resolve(reply)
+          .then((facts) => store.add({ ...observed, reply: facts }))
+          .then(
+            () => true,
+            (error: unknown) => {
               console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
-            }),
-        );
+              return false;
+            },
+          );
+        ctx.waitUntil(write);
+        return write;
       };
       /** Answers a POST at the edge, before the SDK, and records it without its body. */
       const answerAtEdge = async (why: EdgeReason, response: Response) => {
         const body = await response.clone().json();
-        record(
+        void record(
           await observe(undefined, { kind: "edge", why }),
           Promise.resolve(replyOf(response.status, body)),
         );
@@ -103,11 +131,19 @@ export function createProbe({
       }
       if (httpMethod === "OPTIONS") return preflightResponse(corsOrigin);
       if (httpMethod !== "POST") {
-        // GET and DELETE become rows of their own in issue #6.
-        return withCors(
-          jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" }),
-          corsOrigin,
-        );
+        const response = jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" });
+        // A GET (a client opening an SSE stream) and a DELETE (a client ending
+        // its session) are facts about a legacy session, so each is a row of
+        // its own, joined to the encounter when it echoes a minted id. The
+        // stateless probe serves neither, as the SDK would not either.
+        if (httpMethod === "GET" || httpMethod === "DELETE") {
+          const classification = classificationOf(classifyInboundRequest({ httpMethod }));
+          void record(
+            await observe(undefined, classification),
+            replyOf(405, await response.clone().json()),
+          );
+        }
+        return withCors(response, corsOrigin);
       }
       if (!isJsonContentType(request.headers.get("content-type"))) {
         const response = jsonRpcError(
@@ -144,18 +180,75 @@ export function createProbe({
         console.warn(JSON.stringify({ observeError: (error as Error)?.name ?? "unknown" }));
         return withCors(jsonRpcError(500, -32603, "Internal error"), corsOrigin);
       }
+      const encounterFor = (current: ObservedRequest) => encounterView(store, current);
+      const legacyInitialize =
+        observed.classification.kind === "legacy" &&
+        observed.classification.reason === "initialize";
+      // Minted before the SDK runs, and sent only if its reply is an InitializeResult.
+      const key = legacyInitialize ? await signingKey() : null;
+      const minted = key === null ? null : await mintSessionId(key);
       try {
-        const handler = createHandler(observed, `${url.origin}/forget`);
+        const encounter = await encounterFor(observed);
+        const handler = createHandler(observed, `${url.origin}/forget`, encounter);
         response = await handler.fetch(request, { parsedBody: body.value });
       } catch (error) {
         console.warn(JSON.stringify({ handlerError: (error as Error)?.name ?? "unknown" }));
         response = jsonRpcError(500, -32603, "Internal error");
       }
       const [clientResponse, reply] = splitReply(response);
-      record(observed, reply);
+      if (minted !== null) {
+        // The header has to go out with the reply, so the probe reads the
+        // reply's one SSE message before answering (ADR-0001, evidence 4). It
+        // reads its own copy of the stream, as splitReply tees it, so the
+        // client's copy keeps every byte. Only an InitializeResult carries a
+        // negotiated version.
+        const facts = await reply;
+        if (typeof facts.negotiatedRevision === "string") {
+          // Written before the client learns the id, so the session's next
+          // request always finds its initialize row (ObservationStore). If the
+          // write fails, the client gets its reply without an id, because a
+          // minted id with no stored declaration could never be joined. The
+          // row is not written a second time.
+          const stored = await record({ ...observed, encounterId: minted.encounterId }, facts);
+          if (!stored) return withCors(clientResponse, corsOrigin);
+          const headers = new Headers(clientResponse.headers);
+          headers.set("mcp-session-id", minted.header);
+          return withCors(
+            new Response(clientResponse.body, {
+              status: clientResponse.status,
+              statusText: clientResponse.statusText,
+              headers,
+            }),
+            corsOrigin,
+          );
+        }
+      }
+      void record(observed, reply);
       return withCors(clientResponse, corsOrigin);
     },
   };
+}
+
+/**
+ * The session a legacy `tools/call` belongs to, for the tool's text. Only a
+ * legacy request needs it, because a modern request declares everything in
+ * its own envelope, and only `tools/call` shows text. A store that cannot be
+ * read leaves the request unjoined rather than failing it.
+ */
+async function encounterView(
+  store: ObservationStore,
+  observed: ObservedRequest,
+): Promise<EncounterView | null> {
+  if (observed.classification.kind !== "legacy" || observed.method !== "tools/call") return null;
+  let rows: readonly Observation[] = [];
+  if (observed.encounterId !== null) {
+    try {
+      rows = await store.getEncounter(observed.encounterId);
+    } catch (error) {
+      console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
+    }
+  }
+  return encounterViewOf(observed, rows);
 }
 
 /**

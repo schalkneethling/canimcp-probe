@@ -1,6 +1,6 @@
 // Every key was checked against node_modules/wrangler/config-schema.json
-// (wrangler 4.160.1). Issue #11 adds bindings, secrets, routes and logging; the
-// endpoint is not deployed before issue #9 lands.
+// (wrangler 4.172.1). Issue #11 adds bindings, routes and logging, and provisions
+// the secret below; the endpoint is not deployed before issue #9 lands.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "canimcp-probe",
@@ -15,5 +15,11 @@
     // every non-browser client, is always accepted. Localhost covers MCP
     // clients that run a local web UI.
     "ALLOWED_ORIGIN_HOSTNAMES": ["localhost", "127.0.0.1", "[::1]"],
+  },
+  "secrets": {
+    // The key the probe signs its minted Mcp-Session-Id values with, so it can
+    // tell its own ids from foreign ones without a lookup (issue #6). At least
+    // 32 characters. Locally it comes from .dev.vars (CONTRIBUTING.md).
+    "required": ["SESSION_ID_KEY"],
   },
 }

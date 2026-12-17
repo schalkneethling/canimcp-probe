@@ -1,5 +1,5 @@
 import { declarationSourceOf, isObject } from "./normalise.ts";
-import type { HeaderFact, ObservedRequest } from "./observation.ts";
+import type { HeaderFact, ObservedRequest, SessionIdFact } from "./observation.ts";
 
 /**
  * The body field each method's `Mcp-Name` header mirrors. Copied from the SDK
@@ -23,15 +23,19 @@ const BASE64_SUFFIX = "?=";
 const BASE64_CANONICAL = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 /**
- * Presence and agreement of the three standard MCP headers, and presence of
- * the session id. The header values are compared here and then dropped: none
- * of them leaves this function.
+ * Presence and agreement of the three standard MCP headers, and the session
+ * id fact the caller read with readSessionId. The header values are compared
+ * here and then dropped: none of them leaves this function.
  *
  * The SDK strips spaces and tabs around a value before comparing it
  * (stripHttpOws). `Headers` has already done that, because the Fetch
  * standard normalises every header value, so no trimming is needed here.
  */
-export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest["headers"] {
+export function headerFactsOf(
+  headers: Headers,
+  body: unknown,
+  sessionId: SessionIdFact,
+): ObservedRequest["headers"] {
   const message = isObject(body) ? body : undefined;
   const params = isObject(message?.["params"]) ? message["params"] : undefined;
   const method = typeof message?.["method"] === "string" ? message["method"] : undefined;
@@ -50,7 +54,7 @@ export function headerFactsOf(headers: Headers, body: unknown): ObservedRequest[
     protocolVersion: fact(headers.get("mcp-protocol-version"), bodyVersion),
     method: fact(headers.get("mcp-method"), method),
     name: fact(headers.get("mcp-name"), bodyName, decodeSentinel),
-    sessionId: { present: headers.has("mcp-session-id") },
+    sessionId,
   };
 }
 

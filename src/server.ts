@@ -1,4 +1,5 @@
 import { createMcpHandler, McpServer, type McpHttpHandler } from "@modelcontextprotocol/server";
+import type { EncounterView } from "./encounter.ts";
 import type { ObservedRequest } from "./observation.ts";
 import { describeObservation } from "./tool-text.ts";
 
@@ -16,7 +17,11 @@ export type ProbeHandler = Pick<McpHttpHandler, "fetch">;
  * client-supplied strings such as a method name or an Mcp-Name value
  * (ADR-0001, consequence 10).
  */
-export function createSdkHandler(observed: ObservedRequest, forgetUrl: string): ProbeHandler {
+export function createSdkHandler(
+  observed: ObservedRequest,
+  forgetUrl: string,
+  encounter: EncounterView | null = null,
+): ProbeHandler {
   return createMcpHandler(
     () => {
       const server = new McpServer({ name: "canimcp-probe", version: "0.0.0" });
@@ -29,7 +34,7 @@ export function createSdkHandler(observed: ObservedRequest, forgetUrl: string): 
           annotations: { readOnlyHint: true, openWorldHint: false },
         },
         () => ({
-          content: [{ type: "text", text: describeObservation(observed, forgetUrl) }],
+          content: [{ type: "text", text: describeObservation(observed, forgetUrl, encounter) }],
           structuredContent: { ...observed },
         }),
       );

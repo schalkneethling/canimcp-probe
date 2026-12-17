@@ -33,7 +33,10 @@ describe("failures inside the probe", () => {
   it("still answers the client when the store fails, and logs the error class only", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const harness = createHarness({
-      store: { add: () => Promise.reject(new RangeError("row text that must not be logged")) },
+      store: {
+        add: () => Promise.reject(new RangeError("row text that must not be logged")),
+        getEncounter: () => Promise.resolve([]),
+      },
     });
     const response = await harness.serve(describeObservationCall());
     await response.text();

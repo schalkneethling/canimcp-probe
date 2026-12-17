@@ -19,6 +19,16 @@ vp run quality
 
 ## Run the probe locally
 
+The probe signs the `Mcp-Session-Id` values it mints with the `SESSION_ID_KEY` secret. Locally,
+wrangler reads it from `.dev.vars`, which git ignores. Create the file once:
+
+```bash
+printf 'SESSION_ID_KEY=%s\n' "$(openssl rand -hex 32)" > .dev.vars
+```
+
+The key must be at least 32 characters. Without it the probe still serves every request, but it
+mints no session ids, so a legacy client's `tools/call` cannot be joined to its `initialize`.
+
 ```bash
 pnpm exec wrangler dev --local
 ```

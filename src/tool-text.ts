@@ -1,9 +1,12 @@
 import type {
+  CapabilitiesForm,
   HeaderFact,
   ObservedRequest,
+  SessionIdFact,
   StoredString,
   TruncatedCapabilities,
 } from "./observation.ts";
+import type { EncounterView } from "./encounter.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
 
 /** Pilot spec, section 6. Issue #7 implements the purge. */
@@ -14,7 +17,11 @@ const RETENTION_DAYS = 90;
  * with no alignment and no table, so it reads the same in a terminal and in a
  * client that renders markdown.
  */
-export function describeObservation(observed: ObservedRequest, forgetUrl: string): string {
+export function describeObservation(
+  observed: ObservedRequest,
+  forgetUrl: string,
+  encounter: EncounterView | null = null,
+): string {
   const lines: [string, string][] = [
     ["Observation id", observed.observationId],
     ["Received at", observed.receivedAt],
@@ -22,11 +29,12 @@ export function describeObservation(observed: ObservedRequest, forgetUrl: string
     ["Era", observed.era ?? "(not known)"],
     ["Method", storedString(observed.method)],
     ...clientInfoLines(observed.clientInfo),
-    ["Capabilities", capabilities(observed)],
+    ["Capabilities", capabilities(observed.capabilities, observed.capabilitiesStoredAs)],
     ["Protocol version header", headerFact(observed.headers.protocolVersion)],
     ["Method header", headerFact(observed.headers.method)],
     ["Name header", headerFact(observed.headers.name)],
-    ["Session id header", observed.headers.sessionId.present ? "present" : "absent"],
+    ["Session id header", SESSION_ID_TEXT[observed.headers.sessionId]],
+    ...(encounter === null ? [] : encounterLines(encounter)),
     ["HTTP method", observed.httpMethod],
     ["Accept", observed.accept],
     ["Origin", observed.origin],
@@ -47,12 +55,72 @@ export function describeObservation(observed: ObservedRequest, forgetUrl: string
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
 }
 
-function clientInfoLines(clientInfo: ObservedRequest["clientInfo"]): [string, string][] {
-  if (clientInfo === null) return [["Client info", "(not sent)"]];
+const SESSION_ID_TEXT: Record<SessionIdFact, string> = {
+  absent: "absent",
+  minted: "minted by the probe",
+  foreign: "present, not minted by the probe",
+};
+
+/** Why a legacy request could not be joined to its session's initialize declaration. */
+const NOT_JOINED_BECAUSE: Record<SessionIdFact, string> = {
+  absent: "the client did not send back the Mcp-Session-Id the probe minted on initialize",
+  foreign: "the Mcp-Session-Id the client sent was not minted by the probe",
+  minted: "the probe has no initialize request stored for this session",
+};
+
+/**
+ * What a legacy request's session adds: the declaration its initialize made,
+ * which a later legacy request does not repeat, and what else the client did.
+ */
+function encounterLines(encounter: EncounterView): [string, string][] {
+  const echoed: [string, string] = [
+    "Echoed session id",
+    encounter.sessionId === "minted" ? "yes" : "no",
+  ];
+  const initialize = encounter.initialize;
+  if (initialize === null) {
+    return [
+      echoed,
+      ["Declaration", `not joined, because ${NOT_JOINED_BECAUSE[encounter.sessionId]}`],
+    ];
+  }
   return [
-    ["Client name", storedString(clientInfo.name)],
-    ["Client version", storedString(clientInfo.version)],
-    ["Client title", storedString(clientInfo.title)],
+    echoed,
+    ["Declaration", "joined to this session's initialize request"],
+    ["Negotiated version", storedString(initialize.reply.negotiatedRevision)],
+    ["Declared protocol revision", storedString(initialize.protocolRevision)],
+    ...clientInfoLines(initialize.clientInfo, "Declared client"),
+    [
+      "Declared capabilities",
+      capabilities(initialize.capabilities, initialize.capabilitiesStoredAs),
+    ],
+    ["Sent notifications/initialized", encounter.sentInitialized ? "yes" : "no"],
+    ["Method sequence", methodSequence(encounter.methods)],
+  ];
+}
+
+/**
+ * The most steps the method sequence shows, so one tool call's text stays
+ * bounded however long a session runs. The handshake and first calls are what
+ * the report needs; later steps are counted, not listed.
+ */
+const METHOD_SEQUENCE_LIMIT = 50;
+
+function methodSequence(methods: readonly StoredString[]): string {
+  const shown = methods.slice(0, METHOD_SEQUENCE_LIMIT).map(storedString).join(", ");
+  const hidden = methods.length - METHOD_SEQUENCE_LIMIT;
+  return hidden > 0 ? `${shown}, and ${hidden} more` : shown;
+}
+
+function clientInfoLines(
+  clientInfo: ObservedRequest["clientInfo"],
+  label = "Client",
+): [string, string][] {
+  if (clientInfo === null) return [[`${label} info`, "(not sent)"]];
+  return [
+    [`${label} name`, storedString(clientInfo.name)],
+    [`${label} version`, storedString(clientInfo.version)],
+    [`${label} title`, storedString(clientInfo.title)],
   ];
 }
 
@@ -69,8 +137,7 @@ function storedString(value: StoredString): string {
 }
 
 /** Read by the form the probe recorded, never by the value's own keys, which the client chose. */
-function capabilities(observed: ObservedRequest): string {
-  const { capabilities: value, capabilitiesStoredAs: form } = observed;
+function capabilities(value: unknown, form: CapabilitiesForm): string {
   if (form === null) return "(not sent)";
   if (form === "type-only") return storedString(value as { _type: string });
   if (form === "key-list") {
