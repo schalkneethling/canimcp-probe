@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { BOTH_ACCEPT, createHarness, describeObservationCall, ORIGIN } from "./helpers.ts";
+import { createInMemoryStore } from "../src/store.ts";
+import {
+  BOTH_ACCEPT,
+  createHarness,
+  describeObservationCall,
+  legacyRequest,
+  messagesOf,
+  ORIGIN,
+  post,
+} from "./helpers.ts";
+
+const DESCRIBE = { name: "describe_observation", arguments: {} };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,6 +55,102 @@ describe("failures inside the probe", () => {
 
     expect(response.status).toBe(200);
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
+  });
+
+  it("tells a tools/call client its observation was not stored when the write fails, and tries once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let adds = 0;
+    const harness = createHarness({
+      store: {
+        add: async () => {
+          adds += 1;
+          throw new RangeError("store down");
+        },
+      },
+    });
+    const response = await harness.serve(describeObservationCall());
+    const [message] = (await messagesOf(response)) as [{ result: { content: { text: string }[] } }];
+    await harness.settle();
+
+    expect(response.status).toBe(200);
+    expect(message.result.content[0]?.text.split("\n")).toContain(
+      "Retention: the probe could not store this observation, so it kept nothing",
+    );
+    expect(adds).toBe(1);
+    warn.mockRestore();
+  });
+
+  it("stores a tools/call row before the tool answers, with the reply the client gets", async () => {
+    const harness = createHarness();
+    let rowsWhenAnswered = -1;
+    const response = await harness.serve(describeObservationCall());
+    rowsWhenAnswered = harness.store.rows().length;
+    const [message] = (await messagesOf(response)) as [{ result: { content: { text: string }[] } }];
+    await harness.settle();
+
+    expect(rowsWhenAnswered).toBe(1);
+    expect(harness.store.rows()).toHaveLength(1);
+    expect(harness.store.rows()[0]?.reply).toEqual({
+      status: response.status,
+      errorCode: null,
+      negotiatedRevision: null,
+    });
+    expect(message.result.content[0]?.text.split("\n")).toContain(
+      "Retention: the probe stored this observation, and deletes it after 90 days",
+    );
+  });
+
+  it("writes a legacy SSE tools/call row once, from the tool, whatever order the SDK answers in", async () => {
+    let adds = 0;
+    const inner = createInMemoryStore();
+    const harness = createHarness({
+      store: {
+        add: async (row) => {
+          adds += 1;
+          await inner.add(row);
+        },
+      },
+    });
+    const response = await harness.serve(legacyRequest("tools/call", DESCRIBE));
+    const [message] = (await messagesOf(response)) as [{ result: { content: { text: string }[] } }];
+    await harness.settle();
+
+    expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
+    expect(adds).toBe(1);
+    expect(inner.rows()[0]?.reply).toEqual({
+      status: 200,
+      errorCode: null,
+      negotiatedRevision: null,
+    });
+    expect(message.result.content[0]?.text.split("\n")).toContain(
+      "Retention: the probe stored this observation, and deletes it after 90 days",
+    );
+  });
+
+  it("records a legacy batch with the reply its client got first, after the reply", async () => {
+    const harness = createHarness();
+    const batch = JSON.stringify([
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: DESCRIBE },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "nope", arguments: {} } },
+    ]);
+    const response = await harness.serve(
+      post("/mcp", batch, { "mcp-protocol-version": "2025-03-26" }),
+    );
+    const messages = (await messagesOf(response)) as {
+      id: number;
+      error?: { code: number };
+      result?: { content: { text: string }[] };
+    }[];
+    await harness.settle();
+
+    const rows = harness.store.rows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.classification).toEqual({ kind: "legacy", reason: "batch" });
+    expect(rows[0]?.reply.errorCode).toBe(messages[0]?.error?.code ?? null);
+    const text = messages.find((message) => message.id === 1)?.result?.content[0]?.text ?? "";
+    expect(text.split("\n")).toContain(
+      "Retention: the probe stores this observation after it replies, and deletes it after 90 days",
+    );
   });
 
   it("answers a body stream that fails with 400 -32700 and records it as unreadable", async () => {

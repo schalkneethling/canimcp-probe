@@ -4,7 +4,7 @@ import {
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
 import { createSdkHandler } from "../src/server.ts";
-import { createInMemoryStore } from "../src/store.ts";
+import { createInMemoryStore, type ObservationStore } from "../src/store.ts";
 import { createProbe, type ProbeDependencies } from "../src/probe.ts";
 
 export const ORIGIN = "https://probe.example.test";
@@ -18,21 +18,34 @@ export const SESSION_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796
  * A probe wired to the real SDK handler and an in-memory store, with every
  * waitUntil promise kept so a test can wait for the row to be written.
  */
-export function createHarness(overrides: Partial<ProbeDependencies> = {}) {
+export function createHarness({
+  store: storeOverride,
+  ...overrides
+}: Partial<ProbeDependencies> & {
+  /** Store methods that replace the in-memory store's own, as a failing store would. */
+  store?: Partial<ObservationStore>;
+} = {}) {
   const store = createInMemoryStore();
   const pending: Promise<unknown>[] = [];
   let handlerCalls = 0;
   const probe = createProbe({
-    store,
-    createHandler: (observation, forgetUrl, encounter) => {
+    // Each method is looked up when the probe calls it, so a test that spies
+    // on the store sees only the calls the probe makes.
+    storeFor: () => ({
+      add: (row) => (storeOverride?.add ?? store.add)(row),
+      getEncounter: (id) => (storeOverride?.getEncounter ?? store.getEncounter)(id),
+      purgeBefore: (cutoff) => (storeOverride?.purgeBefore ?? store.purgeBefore)(cutoff),
+    }),
+    createHandler: (observation, context) => {
       handlerCalls += 1;
-      return createSdkHandler(observation, forgetUrl, encounter);
+      return createSdkHandler(observation, context);
     },
     ...overrides,
   });
   const env = {
     ALLOWED_ORIGIN_HOSTNAMES: ALLOWED_HOSTNAMES,
     SESSION_ID_KEY: SESSION_KEY,
+    RETENTION_DAYS: 90,
   } as unknown as Env;
   const ctx = {
     waitUntil: (promise: Promise<unknown>) => {
