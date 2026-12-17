@@ -78,7 +78,7 @@ const RETENTION_TEXT: Record<RowStorage, (days: number) => string> = {
   failed: (days) =>
     `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
   "after-reply": (days) =>
-    `the probe stores this observation after it replies, and deletes it after ${days} days`,
+    `the probe stores this observation after it replies, unless the write fails; if it is stored, it deletes it after ${days} days`,
 };
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {

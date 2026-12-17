@@ -65,4 +65,4 @@ Feature: Rows stored in D1 and purged after the retention period
     Given a legacy batch holding describe_observation and a call to an unknown tool
     When it is served
     Then one row is stored, after the reply, with the reply the client got first
-    And the tool text says the probe stores the observation after it replies
+    And the tool text says the probe stores the observation after it replies, unless the write fails

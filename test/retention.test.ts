@@ -16,7 +16,7 @@ describe("retentionDaysOf", () => {
     expect(retentionDaysOf(90)).toBe(90);
     expect(retentionDaysOf(30)).toBe(30);
     expect(retentionDaysOf(1)).toBe(1);
-    expect(retentionDaysOf(3650)).toBe(3650);
+    expect(retentionDaysOf(89)).toBe(89);
   });
 
   it.each([
@@ -24,7 +24,8 @@ describe("retentionDaysOf", () => {
     [-5],
     [1.5],
     ["30"],
-    [3651],
+    [91],
+    [3650],
     [1e9],
     [Number.NaN],
     [Number.POSITIVE_INFINITY],

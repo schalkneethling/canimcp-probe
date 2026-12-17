@@ -3,16 +3,20 @@ import type { ObservationStore } from "./store.ts";
 /** How long rows are kept when `RETENTION_DAYS` is not usable (pilot spec, section 6). */
 const DEFAULT_RETENTION_DAYS = 90;
 
-/** Ten years. A longer period is treated as a mistake, and past about 100,000 days the cutoff is not a valid date. */
-const MAX_RETENTION_DAYS = 3650;
+/**
+ * The pilot spec's commitment (section 6): rows are deleted after 90 days at
+ * most. A setting may shorten retention, never extend it.
+ */
+const MAX_RETENTION_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The retention period from `RETENTION_DAYS`: a whole number of days from one
- * to 3650. Anything else, a string included, falls back to 90 days, because a
- * zero, negative or fractional setting must never make the purge delete
- * everything. The scheduled purge logs when it falls back (worker.ts).
+ * to 90. Anything else, a string included, falls back to 90 days: a zero,
+ * negative or fractional setting must never make the purge delete everything,
+ * and a longer one must never keep rows past the pilot spec's 90 days. The
+ * scheduled purge logs when it falls back (worker.ts).
  */
 export function retentionDaysOf(value: unknown): number {
   return isRetentionDays(value) ? value : DEFAULT_RETENTION_DAYS;

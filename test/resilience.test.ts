@@ -149,7 +149,7 @@ describe("failures inside the probe", () => {
     expect(rows[0]?.reply.errorCode).toBe(messages[0]?.error?.code ?? null);
     const text = messages.find((message) => message.id === 1)?.result?.content[0]?.text ?? "";
     expect(text.split("\n")).toContain(
-      "Retention: the probe stores this observation after it replies, and deletes it after 90 days",
+      "Retention: the probe stores this observation after it replies, unless the write fails; if it is stored, it deletes it after 90 days",
     );
   });
 

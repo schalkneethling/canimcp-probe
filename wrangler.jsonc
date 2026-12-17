@@ -17,7 +17,8 @@
     // clients that run a local web UI.
     "ALLOWED_ORIGIN_HOSTNAMES": ["localhost", "127.0.0.1", "[::1]"],
     // How many days a row is kept before the daily purge deletes it (pilot
-    // spec, section 6). The tool text states the same number.
+    // spec, section 6). The tool text states the same number. 1 to 90: the
+    // spec's 90 days is a ceiling, so a larger value falls back to 90.
     "RETENTION_DAYS": 90,
   },
   // Where rows are stored (issue #7). Without a database_id, local development
