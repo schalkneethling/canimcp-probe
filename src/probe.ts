@@ -92,13 +92,24 @@ export function createProbe({
           classification,
         };
       };
-      /** Writes the row once its reply is known, and returns the write so a caller can wait for it. */
-      const record = (observed: ObservedRequest, reply: ProbeReply | Promise<ProbeReply>) => {
+      /**
+       * Writes the row once its reply is known. The returned promise tells a
+       * caller that waits for it whether the row was stored; a failed write is
+       * logged and never thrown, so the client is still answered.
+       */
+      const record = (
+        observed: ObservedRequest,
+        reply: ProbeReply | Promise<ProbeReply>,
+      ): Promise<boolean> => {
         const write = Promise.resolve(reply)
           .then((facts) => store.add({ ...observed, reply: facts }))
-          .catch((error: unknown) => {
-            console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
-          });
+          .then(
+            () => true,
+            (error: unknown) => {
+              console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
+              return false;
+            },
+          );
         ctx.waitUntil(write);
         return write;
       };
@@ -194,8 +205,12 @@ export function createProbe({
         const facts = await reply;
         if (typeof facts.negotiatedRevision === "string") {
           // Written before the client learns the id, so the session's next
-          // request always finds its initialize row (ObservationStore).
-          await record({ ...observed, encounterId: minted.encounterId }, facts);
+          // request always finds its initialize row (ObservationStore). If the
+          // write fails, the client gets its reply without an id, because a
+          // minted id with no stored declaration could never be joined. The
+          // row is not written a second time.
+          const stored = await record({ ...observed, encounterId: minted.encounterId }, facts);
+          if (!stored) return withCors(clientResponse, corsOrigin);
           const headers = new Headers(clientResponse.headers);
           headers.set("mcp-session-id", minted.header);
           return withCors(

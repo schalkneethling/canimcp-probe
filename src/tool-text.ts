@@ -95,8 +95,21 @@ function encounterLines(encounter: EncounterView): [string, string][] {
       capabilities(initialize.capabilities, initialize.capabilitiesStoredAs),
     ],
     ["Sent notifications/initialized", encounter.sentInitialized ? "yes" : "no"],
-    ["Method sequence", encounter.methods.map(storedString).join(", ")],
+    ["Method sequence", methodSequence(encounter.methods)],
   ];
+}
+
+/**
+ * The most steps the method sequence shows, so one tool call's text stays
+ * bounded however long a session runs. The handshake and first calls are what
+ * the report needs; later steps are counted, not listed.
+ */
+const METHOD_SEQUENCE_LIMIT = 50;
+
+function methodSequence(methods: readonly StoredString[]): string {
+  const shown = methods.slice(0, METHOD_SEQUENCE_LIMIT).map(storedString).join(", ");
+  const hidden = methods.length - METHOD_SEQUENCE_LIMIT;
+  return hidden > 0 ? `${shown}, and ${hidden} more` : shown;
 }
 
 function clientInfoLines(

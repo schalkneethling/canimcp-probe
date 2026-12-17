@@ -121,11 +121,16 @@ describe("a legacy session", () => {
 
   it("treats a well-formed id that another key signed as foreign", async () => {
     const other = createHarness();
-    const forged = await initialize(other);
+    const otherKey = {
+      ALLOWED_ORIGIN_HOSTNAMES: [],
+      SESSION_ID_KEY: "k".repeat(40),
+    } as unknown as Env;
+    const response = await other.serveWith(legacyInitialize(), otherKey);
+    await response.text();
+    const forged = response.headers.get("mcp-session-id");
+    expect(forged).toMatch(MINTED_FORM);
     const harness = createHarness();
-    await harness.serve(
-      legacyRequest("tools/list", {}, { sessionId: (forged ?? "").replace(/^./, "0") }),
-    );
+    await harness.serve(legacyRequest("tools/list", {}, { sessionId: forged ?? "" }));
     await harness.settle();
     expect(harness.store.rows()[0]?.headers.sessionId).toBe("foreign");
     expect(serialisedStore(harness.store)).not.toContain((forged ?? "").slice(1, 32));
@@ -462,5 +467,30 @@ describe("only a legacy initialize is minted", () => {
     const response = await harness.serve(request());
     await response.text();
     expect(response.headers.has("mcp-session-id")).toBe(false);
+  });
+});
+
+describe("CodeRabbit findings", () => {
+  it("sends no session id when the initialize row could not be written, and does not write it twice", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let adds = 0;
+    const harness = createHarness({
+      store: {
+        add: async () => {
+          adds += 1;
+          throw new RangeError("store down");
+        },
+        getEncounter: async () => [],
+      },
+    });
+    const response = await harness.serve(legacyInitialize());
+    const [message] = (await messagesOf(response)) as [{ result: { protocolVersion: string } }];
+    await harness.settle();
+
+    expect(message.result.protocolVersion).toBe(LEGACY_VERSION);
+    expect(response.headers.has("mcp-session-id")).toBe(false);
+    expect(adds).toBe(1);
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
+    warn.mockRestore();
   });
 });

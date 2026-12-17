@@ -260,3 +260,31 @@ describe("tool text for a legacy session", () => {
     expect(text).not.toContain("Declaration:");
   });
 });
+
+describe("method sequence length", () => {
+  const encounter = (count: number) => ({
+    sessionId: "minted" as const,
+    initialize: null,
+    sentInitialized: false,
+    methods: Array.from({ length: count }, (_, index) => `m${index}`),
+  });
+  const sequenceOf = (count: number) =>
+    describeObservation(observed, FORGET_URL, {
+      ...encounter(count),
+      initialize: {
+        ...observed,
+        method: "initialize",
+        reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },
+      },
+    })
+      .split("\n")
+      .find((line) => line.startsWith("Method sequence: "));
+
+  it("lists up to 50 steps in full", () => {
+    expect(sequenceOf(50)).toBe(`Method sequence: ${encounter(50).methods.join(", ")}`);
+  });
+
+  it("lists the first 50 steps and counts the rest", () => {
+    expect(sequenceOf(51)).toBe(`Method sequence: ${encounter(50).methods.join(", ")}, and 1 more`);
+  });
+});

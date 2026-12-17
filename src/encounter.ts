@@ -17,19 +17,20 @@ export type EncounterView = {
 
 /**
  * The encounter as the current request sees it. `rows` are the rows already
- * stored for its encounter id (none when the request carried no minted id);
- * the current request is not stored yet, so it is added at the end of the
- * method sequence.
+ * stored for its encounter id (none when the request carried no minted id).
+ * The current request is not stored yet, so it is sorted in with them: a
+ * request that overlapped it, such as a GET, may already be stored.
  */
 export function encounterViewOf(
   observed: ObservedRequest,
   rows: readonly Observation[],
 ): EncounterView {
   // ISO 8601 timestamps sort by plain string comparison.
-  const ordered = rows.toSorted((first, second) =>
-    first.receivedAt < second.receivedAt ? -1 : first.receivedAt > second.receivedAt ? 1 : 0,
-  );
-  const steps = [...ordered, observed];
+  const byReceivedAt = (first: ObservedRequest, second: ObservedRequest) =>
+    first.receivedAt < second.receivedAt ? -1 : first.receivedAt > second.receivedAt ? 1 : 0;
+  const ordered = rows.toSorted(byReceivedAt);
+  // The sort is stable, so the current request stays last among rows received in the same millisecond.
+  const steps = [...ordered, observed].toSorted(byReceivedAt);
   return {
     sessionId: observed.headers.sessionId,
     // The initialize whose reply minted the id: only that row has a negotiated

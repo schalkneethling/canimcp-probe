@@ -66,4 +66,15 @@ describe("encounter view", () => {
       "tools/call",
     ]);
   });
+
+  it("places a request that overlapped the current one, and was stored first, by when it arrived", () => {
+    const view = encounterViewOf(
+      { ...base, receivedAt: "2026-12-14T09:30:01.000Z", method: "tools/call" },
+      [
+        row("2026-12-14T09:30:00.000Z", "initialize", "2025-06-18"),
+        { ...row("2026-12-14T09:30:02.000Z", "GET"), method: null, httpMethod: "GET" },
+      ],
+    );
+    expect(view.methods).toEqual(["initialize", "tools/call", "GET"]);
+  });
 });
