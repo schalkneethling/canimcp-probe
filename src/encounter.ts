@@ -8,6 +8,11 @@ import type { Observation, ObservedRequest, SessionIdFact, StoredString } from "
  */
 export type EncounterView = {
   sessionId: SessionIdFact;
+  /**
+   * Whether the store could be read. When it could not, an unjoined request
+   * says so, rather than claiming the session has no initialize row.
+   */
+  rowsRead: boolean;
   /** The session's initialize row, or `null` when the request could not be joined to one. */
   initialize: Observation | null;
   sentInitialized: boolean;
@@ -17,14 +22,16 @@ export type EncounterView = {
 
 /**
  * The encounter as the current request sees it. `rows` are the rows already
- * stored for its encounter id (none when the request carried no minted id).
+ * stored for its encounter id (none when the request carried no minted id),
+ * or `null` when the store could not be read.
  * The current request is not stored yet, so it is sorted in with them: a
  * request that overlapped it, such as a GET, may already be stored.
  */
 export function encounterViewOf(
   observed: ObservedRequest,
-  rows: readonly Observation[],
+  stored: readonly Observation[] | null,
 ): EncounterView {
+  const rows = stored ?? [];
   // ISO 8601 timestamps sort by plain string comparison.
   const byReceivedAt = (first: ObservedRequest, second: ObservedRequest) =>
     first.receivedAt < second.receivedAt ? -1 : first.receivedAt > second.receivedAt ? 1 : 0;
@@ -33,6 +40,7 @@ export function encounterViewOf(
   const steps = [...ordered, observed].toSorted(byReceivedAt);
   return {
     sessionId: observed.headers.sessionId,
+    rowsRead: stored !== null,
     // The initialize whose reply minted the id: only that row has a negotiated
     // version, so a later failed initialize that echoes the id cannot replace it.
     initialize:

@@ -10,7 +10,8 @@ import type { EncounterView } from "./encounter.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
 
 /**
- * What became of this request's row when the tool answered: stored, failed,
+ * What became of this request's row when the tool answered: stored, failed
+ * (the write was rejected, which does not prove that nothing was committed),
  * or still to be written after the reply, as for a request in a legacy
  * JSON-RPC batch, whose reply the probe only knows once every call is answered.
  */
@@ -55,39 +56,29 @@ export function describeObservation(
     ["Origin", observed.origin],
     ["Reporter label", observed.reporterLabel ?? "(none)"],
     ["Shape id", observed.shapeId ?? "(none)"],
-    ...storageLines(storage, retentionDays, observed.observationId, forgetUrl),
+    // A tools/call row is stored before the tool answers, so this reports the
+    // outcome, except in a batch, whose row is written after the reply.
+    ["Retention", RETENTION_TEXT[storage](retentionDays)],
+    [
+      "Delete this observation",
+      `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
+    ],
     ["Never recorded", privacyLists.neverRecorded.join("; ")],
   ];
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
 }
 
 /**
- * What the text says about the row. The probe stores a tools/call row before
- * the tool answers, so the text reports the outcome rather than promising a
- * write, except in a batch, where the row is still to be written.
+ * What the Retention line says for each outcome. A rejected write can still
+ * have been committed (D1's retry guidance), so a failed write is reported as
+ * unconfirmed, and its deletion command stays.
  */
-function storageLines(
-  storage: RowStorage,
-  retentionDays: number,
-  observationId: string,
-  forgetUrl: string,
-): [string, string][] {
-  if (storage === "failed") {
-    return [
-      ["Retention", "the probe could not store this observation, so it kept nothing"],
-      ["Delete this observation", "nothing to delete, because nothing was stored"],
-    ];
-  }
-  return [
-    ["Retention", `${KEPT_TEXT[storage]}, and deletes it after ${retentionDays} days`],
-    ["Delete this observation", `POST {"observation_id": "${observationId}"} to ${forgetUrl}`],
-  ];
-}
-
-/** How a row that was or will be kept is described, by when it is written. */
-const KEPT_TEXT: Record<Exclude<RowStorage, "failed">, string> = {
-  stored: "the probe stored this observation",
-  "after-reply": "the probe stores this observation after it replies",
+const RETENTION_TEXT: Record<RowStorage, (days: number) => string> = {
+  stored: (days) => `the probe stored this observation, and deletes it after ${days} days`,
+  failed: (days) =>
+    `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
+  "after-reply": (days) =>
+    `the probe stores this observation after it replies, and deletes it after ${days} days`,
 };
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {
@@ -116,7 +107,10 @@ function encounterLines(encounter: EncounterView): [string, string][] {
   if (initialize === null) {
     return [
       echoed,
-      ["Declaration", `not joined, because ${NOT_JOINED_BECAUSE[encounter.sessionId]}`],
+      [
+        "Declaration",
+        `not joined, because ${encounter.rowsRead ? NOT_JOINED_BECAUSE[encounter.sessionId] : "the probe could not read this session's stored requests"}`,
+      ],
     ];
   }
   return [

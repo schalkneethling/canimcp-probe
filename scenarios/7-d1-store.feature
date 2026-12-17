@@ -26,14 +26,14 @@ Feature: Rows stored in D1 and purged after the retention period
     Then only the 91-day-old row is deleted
     And the run logs one line holding the deleted count and no row content
 
-  # Test: test/d1-store.test.ts, "still answers when the D1 write throws, and the tool text says nothing was stored"
+  # Test: test/d1-store.test.ts, "still answers when the D1 write throws, and the tool text says storage is unconfirmed"
   # Test: test/resilience.test.ts, "tells a tools/call client its observation was not stored when the write fails, and tries once"
   Scenario: A D1 write that throws
     Given a D1 write that throws
     When a tools/call request is served
     Then the client still receives the protocol response
-    And the tool text says the probe could not store the observation
-    And the tool text offers no deletion command
+    And the tool text says the probe could not confirm that it stored the observation
+    And the tool text still gives the deletion command, because a rejected write may have committed
 
   # Test: test/d1-store.test.ts, "changes nothing when it is applied a second time"
   Scenario: The migration applied twice

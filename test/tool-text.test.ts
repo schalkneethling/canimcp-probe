@@ -63,15 +63,14 @@ describe("tool text", () => {
     );
   });
 
-  it("says nothing was kept when the row could not be stored, and offers no deletion", () => {
+  it("calls a failed write unconfirmed and keeps the deletion command, because a rejected write may have committed", () => {
     const lines = describeObservation(observed, context({ storage: "failed" })).split("\n");
     expect(lines).toContain(
-      "Retention: the probe could not store this observation, so it kept nothing",
+      "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
     expect(lines).toContain(
-      "Delete this observation: nothing to delete, because nothing was stored",
+      `Delete this observation: POST {"observation_id": "${observed.observationId}"} to ${FORGET_URL}`,
     );
-    expect(lines.join("\n")).not.toContain(FORGET_URL);
   });
 
   it("tells not sent apart from empty, and truncated from both", () => {
@@ -205,6 +204,7 @@ describe("tool text for a legacy session", () => {
   };
   const joined: EncounterView = {
     sessionId: "minted",
+    rowsRead: true,
     initialize,
     sentInitialized: true,
     methods: ["initialize", "notifications/initialized", "GET", "tools/call"],
@@ -295,6 +295,7 @@ describe("tool text for a legacy session", () => {
         context({
           encounter: {
             sessionId,
+            rowsRead: true,
             initialize: null,
             sentInitialized: false,
             methods: ["tools/call"],
@@ -307,6 +308,24 @@ describe("tool text for a legacy session", () => {
     },
   );
 
+  it("says the session could not be read, rather than that it has no initialize, when the store failed", () => {
+    const lines = describeObservation(
+      { ...legacyCall, headers: { ...legacyCall.headers, sessionId: "minted" } },
+      context({
+        encounter: {
+          sessionId: "minted",
+          rowsRead: false,
+          initialize: null,
+          sentInitialized: false,
+          methods: ["tools/call"],
+        },
+      }),
+    ).split("\n");
+    expect(lines).toContain(
+      "Declaration: not joined, because the probe could not read this session's stored requests",
+    );
+  });
+
   it("adds no session lines to a modern request", () => {
     const text = describeObservation(observed, context());
     expect(text).not.toContain("Echoed session id");
@@ -317,6 +336,7 @@ describe("tool text for a legacy session", () => {
 describe("method sequence length", () => {
   const encounter = (count: number) => ({
     sessionId: "minted" as const,
+    rowsRead: true,
     initialize: null,
     sentInitialized: false,
     methods: Array.from({ length: count }, (_, index) => `m${index}`),

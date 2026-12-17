@@ -74,7 +74,7 @@ describe("failures inside the probe", () => {
 
     expect(response.status).toBe(200);
     expect(message.result.content[0]?.text.split("\n")).toContain(
-      "Retention: the probe could not store this observation, so it kept nothing",
+      "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
     expect(adds).toBe(1);
     warn.mockRestore();

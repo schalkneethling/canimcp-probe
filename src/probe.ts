@@ -271,12 +271,13 @@ async function encounterView(
   observed: ObservedRequest,
 ): Promise<EncounterView | null> {
   if (observed.classification.kind !== "legacy" || observed.method !== "tools/call") return null;
-  let rows: readonly Observation[] = [];
+  let rows: readonly Observation[] | null = [];
   if (observed.encounterId !== null) {
     try {
       rows = await store.getEncounter(observed.encounterId);
     } catch (error) {
       console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
+      rows = null;
     }
   }
   return encounterViewOf(observed, rows);

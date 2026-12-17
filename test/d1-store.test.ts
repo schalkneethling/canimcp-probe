@@ -169,7 +169,7 @@ describe("the D1 store behind the probe", () => {
     expect(exported).not.toContain("tool-argument-value");
   });
 
-  it("still answers when the D1 write throws, and the tool text says nothing was stored", async () => {
+  it("still answers when the D1 write throws, and the tool text says storage is unconfirmed", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const failing = new Proxy(d1.db, {
       get(target, property, receiver) {
@@ -190,11 +190,10 @@ describe("the D1 store behind the probe", () => {
 
     expect(response.status).toBe(200);
     expect(lines).toContain(
-      "Retention: the probe could not store this observation, so it kept nothing",
+      "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
-    expect(lines).toContain(
-      "Delete this observation: nothing to delete, because nothing was stored",
-    );
+    // A rejected write may still have committed, so the deletion command stays.
+    expect(lines.some((line) => line.startsWith("Delete this observation: POST"))).toBe(true);
     expect(await exportedRows()).toHaveLength(0);
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
     warn.mockRestore();
