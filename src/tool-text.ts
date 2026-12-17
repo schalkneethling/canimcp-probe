@@ -9,8 +9,25 @@ import type {
 import type { EncounterView } from "./encounter.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
 
-/** Pilot spec, section 6. Issue #7 implements the purge. */
-const RETENTION_DAYS = 90;
+/**
+ * What became of this request's row when the tool answered: stored, failed
+ * (the write was rejected, which does not prove that nothing was committed),
+ * or still to be written after the reply, as for a request in a legacy
+ * JSON-RPC batch, whose reply the probe only knows once every call is answered.
+ */
+export type RowStorage = "stored" | "failed" | "after-reply";
+
+/** What the tool text needs besides the request itself. */
+export type ToolTextContext = {
+  /** Where a developer sends a deletion request. */
+  forgetUrl: string;
+  /** How many days the probe keeps a row (`RETENTION_DAYS`). */
+  retentionDays: number;
+  /** What became of this request's row when the tool answered. */
+  storage: RowStorage;
+  /** The legacy session this request belongs to; `null` for any other request. */
+  encounter: EncounterView | null;
+};
 
 /**
  * The text `describe_observation` returns: one `Label: value` pair per line,
@@ -19,8 +36,7 @@ const RETENTION_DAYS = 90;
  */
 export function describeObservation(
   observed: ObservedRequest,
-  forgetUrl: string,
-  encounter: EncounterView | null = null,
+  { forgetUrl, retentionDays, storage, encounter }: ToolTextContext,
 ): string {
   const lines: [string, string][] = [
     ["Observation id", observed.observationId],
@@ -40,12 +56,9 @@ export function describeObservation(
     ["Origin", observed.origin],
     ["Reporter label", observed.reporterLabel ?? "(none)"],
     ["Shape id", observed.shapeId ?? "(none)"],
-    // The row is written after this reply is sent (issue #6: rows are written
-    // once the reply is known), so the text promises the write, not a stored row.
-    [
-      "Retention",
-      `the probe stores this observation after it replies, and deletes it after ${RETENTION_DAYS} days`,
-    ],
+    // A tools/call row is stored before the tool answers, so this reports the
+    // outcome, except in a batch, whose row is written after the reply.
+    ["Retention", RETENTION_TEXT[storage](retentionDays)],
     [
       "Delete this observation",
       `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
@@ -54,6 +67,19 @@ export function describeObservation(
   ];
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
 }
+
+/**
+ * What the Retention line says for each outcome. A rejected write can still
+ * have been committed (D1's retry guidance), so a failed write is reported as
+ * unconfirmed, and its deletion command stays.
+ */
+const RETENTION_TEXT: Record<RowStorage, (days: number) => string> = {
+  stored: (days) => `the probe stored this observation, and deletes it after ${days} days`,
+  failed: (days) =>
+    `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
+  "after-reply": (days) =>
+    `the probe stores this observation after it replies, unless the write fails; if it is stored, it deletes it after ${days} days`,
+};
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {
   absent: "absent",
@@ -81,7 +107,10 @@ function encounterLines(encounter: EncounterView): [string, string][] {
   if (initialize === null) {
     return [
       echoed,
-      ["Declaration", `not joined, because ${NOT_JOINED_BECAUSE[encounter.sessionId]}`],
+      [
+        "Declaration",
+        `not joined, because ${encounter.rowsRead ? NOT_JOINED_BECAUSE[encounter.sessionId] : "the probe could not read this session's stored requests"}`,
+      ],
     ];
   }
   return [

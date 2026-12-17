@@ -1,11 +1,19 @@
 import { createMcpHandler, McpServer, type McpHttpHandler } from "@modelcontextprotocol/server";
-import type { EncounterView } from "./encounter.ts";
 import type { ObservedRequest } from "./observation.ts";
-import { describeObservation } from "./tool-text.ts";
+import { describeObservation, type RowStorage, type ToolTextContext } from "./tool-text.ts";
 
 const TOOL_NAME = "describe_observation";
 
 export type ProbeHandler = Pick<McpHttpHandler, "fetch">;
+
+/** What the tool needs besides the request: the text's context, and a way to store the row. */
+export type ToolContext = Omit<ToolTextContext, "storage"> & {
+  /**
+   * Stores this request's row and resolves to what became of it. The probe
+   * makes sure it is written once, however often this is called.
+   */
+  storeRow: () => Promise<RowStorage>;
+};
 
 /**
  * The SDK handler for one request. It is built per request so the tool can
@@ -19,8 +27,7 @@ export type ProbeHandler = Pick<McpHttpHandler, "fetch">;
  */
 export function createSdkHandler(
   observed: ObservedRequest,
-  forgetUrl: string,
-  encounter: EncounterView | null = null,
+  { storeRow, ...context }: ToolContext,
 ): ProbeHandler {
   return createMcpHandler(
     () => {
@@ -33,8 +40,13 @@ export function createSdkHandler(
             "Reports what the probe saw in this request: the protocol revision, the clientInfo and capabilities the client declared, and the header and transport facts it recorded.",
           annotations: { readOnlyHint: true, openWorldHint: false },
         },
-        () => ({
-          content: [{ type: "text", text: describeObservation(observed, forgetUrl, encounter) }],
+        async () => ({
+          content: [
+            {
+              type: "text",
+              text: describeObservation(observed, { ...context, storage: await storeRow() }),
+            },
+          ],
           structuredContent: { ...observed },
         }),
       );

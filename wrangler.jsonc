@@ -1,6 +1,7 @@
 // Every key was checked against node_modules/wrangler/config-schema.json
-// (wrangler 4.172.1). Issue #11 adds bindings, routes and logging, and provisions
-// the secret below; the endpoint is not deployed before issue #9 lands.
+// (wrangler 4.172.1). Issue #11 adds routes and logging, creates the remote D1
+// database and provisions the secret below; the endpoint is not deployed
+// before issue #9 lands.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "canimcp-probe",
@@ -15,6 +16,24 @@
     // every non-browser client, is always accepted. Localhost covers MCP
     // clients that run a local web UI.
     "ALLOWED_ORIGIN_HOSTNAMES": ["localhost", "127.0.0.1", "[::1]"],
+    // How many days a row is kept before the daily purge deletes it (pilot
+    // spec, section 6). The tool text states the same number. 1 to 90: the
+    // spec's 90 days is a ceiling, so a larger value falls back to 90.
+    "RETENTION_DAYS": 90,
+  },
+  // Where rows are stored (issue #7). Without a database_id, local development
+  // uses a local database; issue #11 creates the remote one and adds its id.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "canimcp-probe",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "triggers": {
+    // The daily retention purge, at the minute the spike verified (ADR-0001,
+    // section 10). Off the hour, so it does not join the rush of jobs at :00.
+    "crons": ["17 3 * * *"],
   },
   "secrets": {
     // The key the probe signs its minted Mcp-Session-Id values with, so it can

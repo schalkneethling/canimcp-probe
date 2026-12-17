@@ -128,5 +128,9 @@ export type ObservedRequest = {
   classification: Classification;
 };
 
-/** One stored row. It is written once, after the reply is known, and never updated. */
+/**
+ * One stored row. It is written once, with the reply the client got, and
+ * never updated. A tools/call row is written just before the tool answers,
+ * when its reply is already settled; every other row after its reply.
+ */
 export type Observation = ObservedRequest & { reply: ProbeReply };

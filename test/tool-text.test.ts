@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { EncounterView } from "../src/encounter.ts";
 import type { Observation, ObservedRequest } from "../src/observation.ts";
-import { describeObservation } from "../src/tool-text.ts";
+import { describeObservation, type ToolTextContext } from "../src/tool-text.ts";
 
 const FORGET_URL = "https://probe.example.test/forget";
+
+/** The context of a stored row with no legacy session, changed by `changes`. */
+function context(changes: Partial<ToolTextContext> = {}): ToolTextContext {
+  return {
+    forgetUrl: FORGET_URL,
+    retentionDays: 90,
+    storage: "stored",
+    encounter: null,
+    ...changes,
+  };
+}
 
 const observed: ObservedRequest = {
   observationId: "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b",
@@ -31,7 +42,7 @@ const observed: ObservedRequest = {
 
 describe("tool text", () => {
   it("is one Label: value pair per line, with no alignment and no tables", () => {
-    const text = describeObservation(observed, FORGET_URL);
+    const text = describeObservation(observed, context());
 
     for (const line of text.split("\n")) {
       expect(line).toMatch(/^[A-Z][A-Za-z ]*: \S/);
@@ -42,6 +53,26 @@ describe("tool text", () => {
     expect(text).toMatchSnapshot();
   });
 
+  it("says the row was stored, and for how many days, using the configured retention", () => {
+    const lines = describeObservation(observed, context({ retentionDays: 30 })).split("\n");
+    expect(lines).toContain(
+      "Retention: the probe stored this observation, and deletes it after 30 days",
+    );
+    expect(lines).toContain(
+      `Delete this observation: POST {"observation_id": "${observed.observationId}"} to ${FORGET_URL}`,
+    );
+  });
+
+  it("calls a failed write unconfirmed and keeps the deletion command, because a rejected write may have committed", () => {
+    const lines = describeObservation(observed, context({ storage: "failed" })).split("\n");
+    expect(lines).toContain(
+      "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
+    );
+    expect(lines).toContain(
+      `Delete this observation: POST {"observation_id": "${observed.observationId}"} to ${FORGET_URL}`,
+    );
+  });
+
   it("tells not sent apart from empty, and truncated from both", () => {
     const lines = describeObservation(
       {
@@ -50,7 +81,7 @@ describe("tool text", () => {
         capabilities: null,
         capabilitiesStoredAs: null,
       },
-      FORGET_URL,
+      context(),
     ).split("\n");
 
     expect(lines).toContain("Client name: (longer than 200 characters, not stored)");
@@ -62,13 +93,13 @@ describe("tool text", () => {
   it("keeps one line per label when a client sends line breaks", () => {
     const text = describeObservation(
       { ...observed, clientInfo: { name: "two\nlines\r\nhere", version: "1", title: null } },
-      FORGET_URL,
+      context(),
     );
     expect(text.split("\n")).toContain('Client name: "two\\nlines\\r\\nhere"');
   });
 
   it("says whether the client sent no clientInfo at all", () => {
-    const lines = describeObservation({ ...observed, clientInfo: null }, FORGET_URL).split("\n");
+    const lines = describeObservation({ ...observed, clientInfo: null }, context()).split("\n");
     expect(lines).toContain("Client info: (not sent)");
     expect(lines.some((line) => line.startsWith("Client name:"))).toBe(false);
   });
@@ -76,7 +107,7 @@ describe("tool text", () => {
 
 describe("tool text for every stored form", () => {
   const linesFor = (changes: Partial<ObservedRequest>) =>
-    describeObservation({ ...observed, ...changes }, FORGET_URL).split("\n");
+    describeObservation({ ...observed, ...changes }, context()).split("\n");
 
   it("describes truncated capabilities with their key list", () => {
     const complete = linesFor({
@@ -173,13 +204,14 @@ describe("tool text for a legacy session", () => {
   };
   const joined: EncounterView = {
     sessionId: "minted",
+    rowsRead: true,
     initialize,
     sentInitialized: true,
     methods: ["initialize", "notifications/initialized", "GET", "tools/call"],
   };
 
   it("keeps one Label: value pair per line, a slash in a label included", () => {
-    const text = describeObservation(legacyCall, FORGET_URL, joined);
+    const text = describeObservation(legacyCall, context({ encounter: joined }));
     for (const line of text.split("\n")) {
       expect(line).toMatch(/^[A-Z][A-Za-z/ ]*: \S/);
     }
@@ -187,7 +219,7 @@ describe("tool text for a legacy session", () => {
   });
 
   it("shows the joined declaration and what else the client did", () => {
-    const lines = describeObservation(legacyCall, FORGET_URL, joined).split("\n");
+    const lines = describeObservation(legacyCall, context({ encounter: joined })).split("\n");
     expect(lines).toEqual(
       expect.arrayContaining([
         "Session id header: minted by the probe",
@@ -206,10 +238,15 @@ describe("tool text for a legacy session", () => {
   });
 
   it("quotes a method the client sent that is not a plain token, so it cannot break the line", () => {
-    const lines = describeObservation(legacyCall, FORGET_URL, {
-      ...joined,
-      methods: ["initialize", "evil, method\nInjected: yes", { _truncated: true }],
-    }).split("\n");
+    const lines = describeObservation(
+      legacyCall,
+      context({
+        encounter: {
+          ...joined,
+          methods: ["initialize", "evil, method\nInjected: yes", { _truncated: true }],
+        },
+      }),
+    ).split("\n");
     expect(lines).toContain(
       'Method sequence: initialize, "evil, method\\nInjected: yes", (longer than 200 characters, not stored)',
     );
@@ -217,18 +254,28 @@ describe("tool text for a legacy session", () => {
   });
 
   it("says no when the client sent no notifications/initialized", () => {
-    const lines = describeObservation(legacyCall, FORGET_URL, {
-      ...joined,
-      sentInitialized: false,
-    }).split("\n");
+    const lines = describeObservation(
+      legacyCall,
+      context({
+        encounter: {
+          ...joined,
+          sentInitialized: false,
+        },
+      }),
+    ).split("\n");
     expect(lines).toContain("Sent notifications/initialized: no");
   });
 
   it("shows a declaration that sent no clientInfo", () => {
-    const lines = describeObservation(legacyCall, FORGET_URL, {
-      ...joined,
-      initialize: { ...initialize, clientInfo: null },
-    }).split("\n");
+    const lines = describeObservation(
+      legacyCall,
+      context({
+        encounter: {
+          ...joined,
+          initialize: { ...initialize, clientInfo: null },
+        },
+      }),
+    ).split("\n");
     expect(lines).toContain("Declared client info: (not sent)");
   });
 
@@ -245,8 +292,15 @@ describe("tool text for a legacy session", () => {
     (sessionId, reason, echoed) => {
       const lines = describeObservation(
         { ...legacyCall, headers: { ...legacyCall.headers, sessionId } },
-        FORGET_URL,
-        { sessionId, initialize: null, sentInitialized: false, methods: ["tools/call"] },
+        context({
+          encounter: {
+            sessionId,
+            rowsRead: true,
+            initialize: null,
+            sentInitialized: false,
+            methods: ["tools/call"],
+          },
+        }),
       ).split("\n");
       expect(lines).toContain(`Echoed session id: ${echoed}`);
       expect(lines).toContain(`Declaration: not joined, because ${reason}`);
@@ -254,8 +308,26 @@ describe("tool text for a legacy session", () => {
     },
   );
 
+  it("says the session could not be read, rather than that it has no initialize, when the store failed", () => {
+    const lines = describeObservation(
+      { ...legacyCall, headers: { ...legacyCall.headers, sessionId: "minted" } },
+      context({
+        encounter: {
+          sessionId: "minted",
+          rowsRead: false,
+          initialize: null,
+          sentInitialized: false,
+          methods: ["tools/call"],
+        },
+      }),
+    ).split("\n");
+    expect(lines).toContain(
+      "Declaration: not joined, because the probe could not read this session's stored requests",
+    );
+  });
+
   it("adds no session lines to a modern request", () => {
-    const text = describeObservation(observed, FORGET_URL);
+    const text = describeObservation(observed, context());
     expect(text).not.toContain("Echoed session id");
     expect(text).not.toContain("Declaration:");
   });
@@ -264,19 +336,25 @@ describe("tool text for a legacy session", () => {
 describe("method sequence length", () => {
   const encounter = (count: number) => ({
     sessionId: "minted" as const,
+    rowsRead: true,
     initialize: null,
     sentInitialized: false,
     methods: Array.from({ length: count }, (_, index) => `m${index}`),
   });
   const sequenceOf = (count: number) =>
-    describeObservation(observed, FORGET_URL, {
-      ...encounter(count),
-      initialize: {
-        ...observed,
-        method: "initialize",
-        reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },
-      },
-    })
+    describeObservation(
+      observed,
+      context({
+        encounter: {
+          ...encounter(count),
+          initialize: {
+            ...observed,
+            method: "initialize",
+            reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },
+          },
+        },
+      }),
+    )
       .split("\n")
       .find((line) => line.startsWith("Method sequence: "));
 

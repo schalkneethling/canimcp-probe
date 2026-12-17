@@ -11,20 +11,27 @@ import { headerFactsOf } from "./header-facts.ts";
 import { acceptPreference, declarationsOf, shapeIdOf } from "./normalise.ts";
 import type { Classification, Observation, ObservedRequest, ProbeReply } from "./observation.ts";
 import { replyOf, splitReply } from "./reply.ts";
-import { createSdkHandler, type ProbeHandler } from "./server.ts";
+import { retentionDaysOf } from "./retention.ts";
+import { createSdkHandler, type ProbeHandler, type ToolContext } from "./server.ts";
+import type { RowStorage } from "./tool-text.ts";
 import { mintSessionId, readSessionId, sessionKeyOf } from "./session-id.ts";
 import type { ObservationStore } from "./store.ts";
+
+/**
+ * What a client gets when the tool answers a single request: a JSON-RPC
+ * result, so status 200 and no error code. If the SDK failed after the tool
+ * ran, the client would get a 500 that the row does not show; the SDK has no
+ * step after the tool that fails for a result this tool returns.
+ */
+const TOOL_RESULT_REPLY: ProbeReply = { status: 200, errorCode: null, negotiatedRevision: null };
 
 /** The probe's own body cap. The SDK's maxRequestBodySize does not apply to a parsedBody (ADR-0001, evidence 3). */
 const MAX_BODY_BYTES = 64 * 1024;
 
 export type ProbeDependencies = {
-  store: ObservationStore;
-  createHandler?: (
-    observed: ObservedRequest,
-    forgetUrl: string,
-    encounter: EncounterView | null,
-  ) => ProbeHandler;
+  /** The store for a request, from its bindings: the Worker passes D1, tests pass memory. */
+  storeFor: (env: Env) => ObservationStore;
+  createHandler?: (observed: ObservedRequest, context: ToolContext) => ProbeHandler;
   now?: () => Date;
   newId?: () => string;
 };
@@ -36,10 +43,12 @@ type Body = { ok: true; value: unknown } | { ok: false; why: EdgeReason };
  * The probe edge (ADR-0001, "Decision"): check the path and the Origin, read
  * the body once under a 64 KiB cap, classify it with the SDK, keep the facts
  * the pilot spec lists, and hand the parsed body to the SDK. Each POST to an
- * MCP path becomes one row, written once its reply is known.
+ * MCP path becomes one row, written once with the reply it got: after the
+ * reply, or for a tools/call before the tool answers, when the reply is
+ * already settled.
  */
 export function createProbe({
-  store,
+  storeFor,
   createHandler = createSdkHandler,
   now = () => new Date(),
   newId = () => crypto.randomUUID(),
@@ -52,6 +61,7 @@ export function createProbe({
       const url = new URL(request.url);
       const route = routeOf(url.pathname);
       if (route === null) return jsonRpcError(404, -32601, "Method not found");
+      const store = storeFor(env);
 
       const httpMethod = request.method.toUpperCase();
       const originHeader = request.headers.get("origin");
@@ -93,7 +103,7 @@ export function createProbe({
         };
       };
       /**
-       * Writes the row once its reply is known. The returned promise tells a
+       * Writes the row with its reply. The returned promise tells a
        * caller that waits for it whether the row was stored; a failed write is
        * logged and never thrown, so the client is still answered.
        */
@@ -187,9 +197,26 @@ export function createProbe({
       // Minted before the SDK runs, and sent only if its reply is an InitializeResult.
       const key = legacyInitialize ? await signingKey() : null;
       const minted = key === null ? null : await mintSessionId(key);
+      // The tool stores its own request's row before it answers, so its text
+      // can say whether the row was stored. Once the tool runs, the reply to a
+      // single request is settled: a result, status 200, no error code. In a
+      // legacy batch the reply starts with whichever call is answered first,
+      // so a batch's row waits for the reply like any other.
+      let storedByTool: Promise<boolean> | null = null;
+      const singleRequest = !Array.isArray(body.value);
+      const storeRow = async (): Promise<RowStorage> => {
+        if (!singleRequest) return "after-reply";
+        storedByTool ??= record(observed, TOOL_RESULT_REPLY);
+        return (await storedByTool) ? "stored" : "failed";
+      };
       try {
         const encounter = await encounterFor(observed);
-        const handler = createHandler(observed, `${url.origin}/forget`, encounter);
+        const handler = createHandler(observed, {
+          forgetUrl: `${url.origin}/forget`,
+          retentionDays: retentionDaysOf(env.RETENTION_DAYS),
+          encounter,
+          storeRow,
+        });
         response = await handler.fetch(request, { parsedBody: body.value });
       } catch (error) {
         console.warn(JSON.stringify({ handlerError: (error as Error)?.name ?? "unknown" }));
@@ -223,7 +250,11 @@ export function createProbe({
           );
         }
       }
-      void record(observed, reply);
+      // Decided once the reply is known, not when handler.fetch resolves: on the
+      // legacy SSE path the SDK returns its Response before the tool runs, and
+      // the tool has always run by the time its result is the reply. So the
+      // row is written once, by the tool or here, never both.
+      ctx.waitUntil(reply.then((facts) => storedByTool ?? record(observed, facts)));
       return withCors(clientResponse, corsOrigin);
     },
   };
@@ -240,12 +271,13 @@ async function encounterView(
   observed: ObservedRequest,
 ): Promise<EncounterView | null> {
   if (observed.classification.kind !== "legacy" || observed.method !== "tools/call") return null;
-  let rows: readonly Observation[] = [];
+  let rows: readonly Observation[] | null = [];
   if (observed.encounterId !== null) {
     try {
       rows = await store.getEncounter(observed.encounterId);
     } catch (error) {
       console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
+      rows = null;
     }
   }
   return encounterViewOf(observed, rows);

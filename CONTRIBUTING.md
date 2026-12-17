@@ -29,19 +29,37 @@ printf 'SESSION_ID_KEY=%s\n' "$(openssl rand -hex 32)" > .dev.vars
 The key must be at least 32 characters. Without it the probe still serves every request, but it
 mints no session ids, so a legacy client's `tools/call` cannot be joined to its `initialize`.
 
+Rows go to a local D1 database, which wrangler keeps in `.wrangler/` (git ignores it). Create its
+table once, and again whenever a new file appears in `migrations/`:
+
+```bash
+pnpm exec wrangler d1 migrations apply DB --local
+```
+
+Then start the probe:
+
 ```bash
 pnpm exec wrangler dev --local
 ```
 
-This serves the probe at `http://localhost:8787/mcp`, with rows kept in memory until the process
-stops. Add it to an MCP client as a Streamable HTTP server and ask the client to call
-`describe_observation`.
+This serves the probe at `http://localhost:8787/mcp`. Add it to an MCP client as a Streamable HTTP
+server and ask the client to call `describe_observation`. To read what it stored, run
+`pnpm exec wrangler d1 execute DB --local --command "SELECT * FROM observations"`.
+
+The retention purge runs daily on the cron in `wrangler.jsonc` and deletes rows older than
+`RETENTION_DAYS`. To run it now against the local database, while `wrangler dev` is running:
+
+```bash
+curl http://localhost:8787/cdn-cgi/local/scheduled
+```
 
 ## Where things live
 
-- `src/` holds the Worker. `src/probe.ts` is the HTTP edge, and `src/privacy-lists.json` is the
-  recorded and never-recorded lists from the pilot spec, which a test keeps in step with
-  `docs/pilot-spec.md`.
+- `src/` holds the Worker. `src/probe.ts` is the HTTP edge, `src/d1-store.ts` writes the rows,
+  and `src/privacy-lists.json` is the recorded and never-recorded lists from the pilot spec,
+  which a test keeps in step with `docs/pilot-spec.md`.
+- `migrations/` holds the D1 schema. Each file runs once, in name order, through
+  `wrangler d1 migrations apply`.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.
 - `scenarios/` holds each issue's acceptance criteria as Cucumber scenarios.
 - `spikes/` holds frozen spike code, kept as evidence for the decision records. The root checks

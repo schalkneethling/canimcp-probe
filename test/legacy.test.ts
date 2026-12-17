@@ -409,7 +409,7 @@ describe("review findings", () => {
       await harness.serve(legacyRequest("tools/call", DESCRIBE, { sessionId: minted })),
     );
     expect(lines).toContain(
-      "Declaration: not joined, because the probe has no initialize request stored for this session",
+      "Declaration: not joined, because the probe could not read this session's stored requests",
     );
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
     warn.mockRestore();
