@@ -23,7 +23,7 @@
     "quality": "vp check && vp test --passWithNoTests && pnpm lint:styles && pnpm lint:html && pnpm knip && pnpm env:load"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1"
+    "@modelcontextprotocol/server": "2.5.0"
   },
   "devDependencies": {
     "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
