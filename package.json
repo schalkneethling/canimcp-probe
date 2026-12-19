@@ -29,7 +29,7 @@
     "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "html-validate": "^11.28.0",
     "knip": "^6.55.0",
     "stylelint": "^18.2.0",
