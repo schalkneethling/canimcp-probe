@@ -169,7 +169,7 @@ describe("a legacy session", () => {
     expect(harness.store.rows()[0]).toMatchObject({
       protocolRevision: "2025-11-25",
       capabilities: { elicitation: {} },
-      capabilitiesStoredAs: "verbatim",
+      capabilitiesStoredAs: "whole",
     });
   });
 });

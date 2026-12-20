@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS observations (
 	era TEXT,
 	-- JSON StoredClientInfo, or JSON null when the client sent no clientInfo.
 	client_info TEXT NOT NULL,
-	-- JSON: the capabilities as stored (verbatim, key list or type marker),
+	-- JSON: the capabilities as stored (whole, key list or type marker),
 	-- or JSON null when the client sent none.
 	capabilities TEXT NOT NULL,
 	capabilities_stored_as TEXT,

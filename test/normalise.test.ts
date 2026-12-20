@@ -29,16 +29,16 @@ function modernRequestBody(capabilities: unknown) {
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** Capabilities whose serialised size is exactly `size` bytes: {"x":"aaa…"}. */
 /**
- * `{ x: [...] }` whose JSON is exactly `size` bytes. It is filled with short
- * strings, because a string over 200 characters would itself be capped.
+ * Capabilities of exactly `size` bytes, padded with short strings under
+ * `sampling`, a key the specification defines, so the strings are stored as
+ * sent. Each is under 200 characters, so none is capped.
  */
 function capabilitiesOfSize(size: number): Record<string, unknown> {
   const filler: string[] = [];
-  const remaining = () => size - bytes({ x: [...filler, ""] });
+  const remaining = () => size - bytes({ sampling: [...filler, ""] });
   while (remaining() > 200) filler.push("a".repeat(190));
-  return { x: [...filler, "a".repeat(remaining())] };
+  return { sampling: [...filler, "a".repeat(remaining())] };
 }
 
 describe("caps", () => {
@@ -62,7 +62,7 @@ describe("caps", () => {
     expect(capString({ secret: "x" })).toEqual({ _type: "object" });
   });
 
-  it("keeps capabilities of exactly 8 KiB verbatim", () => {
+  it("keeps capabilities of exactly 8 KiB whole", () => {
     const capabilities = capabilitiesOfSize(CAPABILITIES_MAX_BYTES);
     expect(bytes(capabilities)).toBe(8192);
     expect(capCapabilities(capabilities)).toEqual(capabilities);
@@ -81,7 +81,7 @@ describe("caps", () => {
     expect(clientInfo?.name).toEqual({ _truncated: true });
     expect(capCapabilities(capabilities)).toEqual({
       _truncated: true,
-      keys: ["roots", "x"],
+      keys: ["roots", "sampling"],
       keys_complete: true,
     });
   });
@@ -151,7 +151,7 @@ describe("clientInfo", () => {
       protocolRevision: "2025-11-25",
       clientInfo: { name: "legacy-client", version: "0.1.0", title: "Legacy" },
       capabilities: { roots: {} },
-      capabilitiesStoredAs: "verbatim",
+      capabilitiesStoredAs: "whole",
     });
   });
 
@@ -172,7 +172,7 @@ describe("shape id", () => {
     protocolRevision: "2026-07-28",
     clientInfo: { name: "c", version: "1", title: null },
     capabilities,
-    capabilitiesStoredAs: "verbatim" as const,
+    capabilitiesStoredAs: "whole" as const,
   });
 
   it("ignores key order and changes with one key", async () => {
@@ -188,19 +188,19 @@ describe("shape id", () => {
   });
 
   it("ignores the received order of a key list", async () => {
-    const big = capabilitiesOfSize(CAPABILITIES_MAX_BYTES)["x"];
-    const forward = declarationsOf(modernRequestBody({ a: big, b: {} }));
-    const reversed = declarationsOf(modernRequestBody({ b: {}, a: big }));
+    const big = capabilitiesOfSize(CAPABILITIES_MAX_BYTES)["sampling"];
+    const forward = declarationsOf(modernRequestBody({ sampling: big, roots: {} }));
+    const reversed = declarationsOf(modernRequestBody({ roots: {}, sampling: big }));
 
     // Stored in the order received, as the pilot spec says.
     expect(forward.capabilities).toEqual({
       _truncated: true,
-      keys: ["a", "b"],
+      keys: ["sampling", "roots"],
       keys_complete: true,
     });
     expect(reversed.capabilities).toEqual({
       _truncated: true,
-      keys: ["b", "a"],
+      keys: ["roots", "sampling"],
       keys_complete: true,
     });
     const era = "modern" as const;
@@ -263,7 +263,7 @@ describe("normalise edge cases", () => {
       protocolRevision: "2025-06-18",
       clientInfo: null,
       capabilities: { b: 1, a: 2 },
-      capabilitiesStoredAs: "verbatim" as const,
+      capabilitiesStoredAs: "whole" as const,
     };
     const expected = createHash("sha256")
       .update(
@@ -322,63 +322,148 @@ describe("capabilities form", () => {
   it.each([
     ["absent", undefined, null],
     ["not an object", "free text", "type-only"],
-    ["within the cap", { roots: {} }, "verbatim"],
+    ["within the cap", { roots: {} }, "whole"],
     [
       "shaped like the key list but within the cap",
       { _truncated: true, keys: ["a"], keys_complete: true },
-      "verbatim",
+      "whole",
     ],
-    ["over the cap", { a: capabilitiesOfSize(CAPABILITIES_MAX_BYTES + 1)["x"] }, "key-list"],
+    ["over the cap", capabilitiesOfSize(CAPABILITIES_MAX_BYTES + 1), "key-list"],
   ])("records capabilities %s", (_name, capabilities, form) => {
     expect(declarationsOf(modernRequestBody(capabilities)).capabilitiesStoredAs).toBe(form);
   });
 });
 
 describe("strings inside capabilities", () => {
-  it("caps a long string at any depth, inside arrays too, and keeps the rest", () => {
+  it("caps a long string at any depth inside a defined capability", () => {
     const long = "p".repeat(201);
     const capabilities = {
       roots: { listChanged: true },
-      experimental: { vendor: { path: long, kept: "short", list: [long, "ok", 3] } },
+      sampling: { context: { path: long, kept: "short", list: [long, "ok", 3] } },
     };
     expect(storeCapabilities(capabilities)).toEqual({
       capabilities: {
         roots: { listChanged: true },
-        experimental: {
-          vendor: {
+        sampling: {
+          context: {
             path: { _truncated: true },
             kept: "short",
             list: [{ _truncated: true }, "ok", 3],
           },
         },
       },
-      capabilitiesStoredAs: "verbatim",
+      capabilitiesStoredAs: "whole",
     });
   });
 
   it("keeps a string of exactly 200 characters, counted as code points", () => {
     const exact = "😀".repeat(200);
-    expect(capCapabilities({ experimental: { note: exact } })).toEqual({
-      experimental: { note: exact },
+    expect(capCapabilities({ sampling: { note: exact } })).toEqual({
+      sampling: { note: exact },
     });
   });
 
   it("keeps key order, and a key named __proto__ as an ordinary key", () => {
-    const capabilities = JSON.parse('{"b":{"__proto__":{"x":"y"}},"a":{}}') as Record<
+    const capabilities = JSON.parse('{"sampling":{"__proto__":{"x":"y"}},"roots":{}}') as Record<
       string,
       unknown
     >;
     const stored = capCapabilities(capabilities) as Record<string, Record<string, unknown>>;
-    expect(Object.keys(stored)).toEqual(["b", "a"]);
-    expect(Object.hasOwn(stored["b"] ?? {}, "__proto__")).toBe(true);
-    expect(JSON.stringify(stored)).toBe('{"b":{"__proto__":{"x":"y"}},"a":{}}');
+    expect(Object.keys(stored)).toEqual(["sampling", "roots"]);
+    expect(Object.hasOwn(stored["sampling"] ?? {}, "__proto__")).toBe(true);
+    expect(JSON.stringify(stored)).toBe('{"sampling":{"__proto__":{"x":"y"}},"roots":{}}');
   });
 
   it("caps strings before measuring, so one long string no longer forces a key list", () => {
-    const capabilities = { roots: {}, experimental: { blob: "x".repeat(CAPABILITIES_MAX_BYTES) } };
+    const capabilities = { roots: {}, sampling: { blob: "x".repeat(CAPABILITIES_MAX_BYTES) } };
     expect(storeCapabilities(capabilities)).toEqual({
-      capabilities: { roots: {}, experimental: { blob: { _truncated: true } } },
-      capabilitiesStoredAs: "verbatim",
+      capabilities: { roots: {}, sampling: { blob: { _truncated: true } } },
+      capabilitiesStoredAs: "whole",
     });
+  });
+});
+
+describe("values under capability keys the specification does not define", () => {
+  const values = {
+    "io.example/ui": {
+      path: "/Users/alice/acme",
+      port: 8080,
+      on: true,
+      x: null,
+      list: ["a", 1],
+    },
+  };
+  const types = {
+    "io.example/ui": {
+      path: "string",
+      port: "number",
+      on: "boolean",
+      x: "null",
+      list: ["string", "number"],
+    },
+  };
+
+  it("keeps only each value's type under extensions", () => {
+    expect(storeCapabilities({ extensions: values })).toEqual({
+      capabilities: { extensions: types },
+      capabilitiesStoredAs: "whole",
+    });
+  });
+
+  it.each(["experimental", "vendorThing"])("reduces %s the same way", (key) => {
+    expect(capCapabilities({ [key]: values })).toEqual({ [key]: types });
+  });
+
+  it("reduces a value that sits directly under an undefined key, arrays too", () => {
+    expect(capCapabilities({ vendorFlag: "on", vendorCount: 2, vendorList: ["a", 1] })).toEqual({
+      vendorFlag: "string",
+      vendorCount: "number",
+      vendorList: ["string", "number"],
+    });
+  });
+
+  it("keeps an empty array or object empty", () => {
+    expect(capCapabilities({ extensions: { list: [], map: {} }, vendorList: [] })).toEqual({
+      extensions: { list: [], map: {} },
+      vendorList: [],
+    });
+  });
+
+  it("keeps the capabilities the specification defines as sent", () => {
+    const defined = {
+      roots: { listChanged: true, note: "kept" },
+      elicitation: { form: {}, url: {}, note: "kept" },
+      sampling: { context: { note: "kept" } },
+      tasks: { list: {}, note: "kept" },
+    };
+    expect(storeCapabilities(defined)).toEqual({
+      capabilities: defined,
+      capabilitiesStoredAs: "whole",
+    });
+  });
+
+  it("measures the typed form, so a long value no longer forces a key list", () => {
+    const blob = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`k${index}`, "v".repeat(150)]),
+    );
+    expect(bytes({ extensions: blob })).toBeGreaterThan(CAPABILITIES_MAX_BYTES);
+    const stored = storeCapabilities({ extensions: blob });
+    expect(stored.capabilitiesStoredAs).toBe("whole");
+    expect(JSON.stringify(stored.capabilities)).not.toContain("vvv");
+  });
+
+  it("keeps a top-level key named __proto__ as an ordinary key", () => {
+    const capabilities = JSON.parse('{"__proto__":"x"}') as Record<string, unknown>;
+    expect(JSON.stringify(capCapabilities(capabilities))).toBe('{"__proto__":"string"}');
+  });
+
+  it("keeps a key named __proto__ under an undefined key as an ordinary key", () => {
+    const capabilities = JSON.parse('{"extensions":{"__proto__":{"x":"y"}}}') as Record<
+      string,
+      unknown
+    >;
+    expect(JSON.stringify(capCapabilities(capabilities))).toBe(
+      '{"extensions":{"__proto__":{"x":"string"}}}',
+    );
   });
 });

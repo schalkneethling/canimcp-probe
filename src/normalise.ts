@@ -18,6 +18,21 @@ const STRING_MAX_CHARACTERS = 200;
 /** Pilot spec, section 6: capabilities are capped at 8 KiB of serialised JSON. */
 export const CAPABILITIES_MAX_BYTES = 8 * 1024;
 
+/**
+ * The client capability keys the MCP specification defines with a fixed shape,
+ * from `ClientCapabilitiesSchema` in @modelcontextprotocol/server 2.3.1. The
+ * schema also defines `experimental` and `extensions`, but as free-form
+ * records, so their values are treated like those of a key it does not define:
+ * only their types are stored (issue #32). The schema is not exported, so no
+ * test compares this list with it: check it again when the SDK is updated.
+ */
+const DEFINED_CAPABILITY_KEYS: ReadonlySet<string> = new Set([
+  "sampling",
+  "elicitation",
+  "roots",
+  "tasks",
+]);
+
 const encoder = new TextEncoder();
 const byteLength = (text: string) => encoder.encode(text).length;
 /** Characters counted as code points, so an emoji is one, not the two UTF-16 units `length` counts. */
@@ -37,9 +52,11 @@ export function capString(value: unknown): StoredString {
 export type StoredCapabilities = Pick<ObservedRequest, "capabilities" | "capabilitiesStoredAs">;
 
 /**
- * Capabilities as the probe stores them (pilot spec, section 6). Every string
- * inside them is capped at 200 characters first, like any other stored string.
- * The result is kept whole when its JSON fits in 8 KiB. Over the cap, only the
+ * Capabilities as the probe stores them (pilot spec, section 6). Under the keys
+ * the specification defines, every string is capped at 200 characters, like
+ * any other stored string. Under every other key, each value is replaced by its
+ * JSON type name, so no free text from those keys is stored. The result is kept
+ * whole when its JSON fits in 8 KiB. Over the cap, only the
  * top-level keys are kept, in the order received: a key over 200 characters is
  * left out, and keys are added until one more would take the stored value over
  * 8 KiB. `keys_complete` is false if any key was left out.
@@ -56,9 +73,9 @@ export function storeCapabilities(received: unknown): StoredCapabilities {
       capabilitiesStoredAs: "type-only",
     };
   }
-  const value = capNestedStrings(received);
+  const value = storedFormOf(received);
   if (byteLength(JSON.stringify(value)) <= CAPABILITIES_MAX_BYTES) {
-    return { capabilities: value, capabilitiesStoredAs: "verbatim" };
+    return { capabilities: value, capabilitiesStoredAs: "whole" };
   }
 
   const topLevelKeys = Object.keys(value);
@@ -85,32 +102,56 @@ export function capCapabilities(received: unknown): unknown {
   return storeCapabilities(received).capabilities;
 }
 
+/** Under a defined key: a string capped at 200 characters, any other leaf as sent. */
+const capLeaf = (leaf: unknown): unknown => (typeof leaf === "string" ? capString(leaf) : leaf);
+
+/** Under any other key: the leaf's JSON type name, never its value. */
+const typeOfLeaf = (leaf: unknown): string => (leaf === null ? "null" : typeof leaf);
+
+/** `received` with each top-level key's value reduced by the rule for that key. */
+function storedFormOf(received: Record<string, unknown>): Record<string, unknown> {
+  const stored: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(received)) {
+    defineKey(
+      stored,
+      key,
+      mapLeaves(child, DEFINED_CAPABILITY_KEYS.has(key) ? capLeaf : typeOfLeaf),
+    );
+  }
+  return stored;
+}
+
 /**
- * A copy of `root` with every string value over 200 characters replaced by
- * `{ _truncated: true }`, at any depth and inside arrays. Keys and their order
- * are kept. It walks with its own stack, not recursion, so capabilities nested
- * thousands deep cannot overflow the call stack. Properties are defined rather
- * than assigned, so a key named `__proto__` stays an ordinary key.
+ * A copy of `root` with every leaf replaced by `leaf(value)`, at any depth and
+ * inside arrays. Keys, their order and array lengths are kept. It walks with
+ * its own stack, not recursion, so capabilities nested thousands deep cannot
+ * overflow the call stack.
  */
-function capNestedStrings(root: Record<string, unknown>): Record<string, unknown> {
-  const copy: Record<string, unknown> = {};
+function mapLeaves(root: unknown, leaf: (value: unknown) => unknown): unknown {
+  if (!Array.isArray(root) && !isObject(root)) return leaf(root);
+  const copy: object = Array.isArray(root) ? [] : {};
   const stack: Array<[source: object, target: object]> = [[root, copy]];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     const [source, target] = next;
     for (const [key, child] of Object.entries(source)) {
-      let stored: unknown = child;
-      if (typeof child === "string") stored = capString(child);
-      else if (Array.isArray(child)) stack.push([child, (stored = [])]);
+      let stored: unknown;
+      if (Array.isArray(child)) stack.push([child, (stored = [])]);
       else if (isObject(child)) stack.push([child, (stored = {})]);
-      Object.defineProperty(target, key, {
-        value: stored,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
+      else stored = leaf(child);
+      defineKey(target, key, stored);
     }
   }
   return copy;
+}
+
+/** Defined rather than assigned, so a key named `__proto__` stays an ordinary key. */
+function defineKey(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 }
 
 type Declarations = Pick<
