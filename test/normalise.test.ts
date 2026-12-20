@@ -422,6 +422,25 @@ describe("values under capability keys the specification does not define", () =>
     });
   });
 
+  it("leaves out a key over 200 characters at any depth and keeps one of 200", () => {
+    const long = "k".repeat(201);
+    const exact = "k".repeat(200);
+    const capabilities = {
+      [long]: {},
+      [exact]: {},
+      extensions: { [long]: "x", [exact]: { [long]: 1, kept: true } },
+      sampling: { [long]: "x", note: "kept" },
+    };
+    expect(storeCapabilities(capabilities)).toEqual({
+      capabilities: {
+        [exact]: {},
+        extensions: { [exact]: { kept: "boolean" } },
+        sampling: { note: "kept" },
+      },
+      capabilitiesStoredAs: "whole",
+    });
+  });
+
   it("keeps an empty array or object empty", () => {
     expect(capCapabilities({ extensions: { list: [], map: {} }, vendorList: [] })).toEqual({
       extensions: { list: [], map: {} },

@@ -108,10 +108,14 @@ const capLeaf = (leaf: unknown): unknown => (typeof leaf === "string" ? capStrin
 /** Under any other key: the leaf's JSON type name, never its value. */
 const typeOfLeaf = (leaf: unknown): string => (leaf === null ? "null" : typeof leaf);
 
-/** `received` with each top-level key's value reduced by the rule for that key. */
+/**
+ * `received` with each top-level key's value reduced by the rule for that key.
+ * A key over 200 characters is left out here too, at every depth.
+ */
 function storedFormOf(received: Record<string, unknown>): Record<string, unknown> {
   const stored: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(received)) {
+    if (characterLength(key) > STRING_MAX_CHARACTERS) continue;
     defineKey(
       stored,
       key,
@@ -123,7 +127,9 @@ function storedFormOf(received: Record<string, unknown>): Record<string, unknown
 
 /**
  * A copy of `root` with every leaf replaced by `leaf(value)`, at any depth and
- * inside arrays. Keys, their order and array lengths are kept. It walks with
+ * inside arrays. Keys, their order and array lengths are kept, except a key
+ * over 200 characters, which is left out: a key is free text too, and the
+ * report schema rejects a key path segment that long. It walks with
  * its own stack, not recursion, so capabilities nested thousands deep cannot
  * overflow the call stack.
  */
@@ -134,6 +140,7 @@ function mapLeaves(root: unknown, leaf: (value: unknown) => unknown): unknown {
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     const [source, target] = next;
     for (const [key, child] of Object.entries(source)) {
+      if (characterLength(key) > STRING_MAX_CHARACTERS) continue;
       let stored: unknown;
       if (Array.isArray(child)) stack.push([child, (stored = [])]);
       else if (isObject(child)) stack.push([child, (stored = {})]);

@@ -164,7 +164,7 @@ Recorded for each observation:
 - a random observation id
 - the session id the probe minted, used as the encounter id that joins a legacy session's requests
 Every stored string is capped at 200 characters, including each string under a capability key the MCP specification defines. Over the cap, the stored value is {"_truncated": true}.
-Under experimental, extensions and any other capability key the MCP specification does not define, every value is replaced by its JSON type name ("string", "number", "boolean" or "null"). Keys, nesting and array lengths are kept.
+Under experimental, extensions and any other capability key the MCP specification does not define, every value is replaced by its JSON type name ("string", "number", "boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.
 Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.
 ```
 
