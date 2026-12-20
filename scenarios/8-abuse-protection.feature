@@ -55,8 +55,25 @@ Feature: Volume controls that store nothing about a limited client
     And the alert function is called once, with fixed text and no row content
     And the next day's bucket, from 00:00 UTC, starts at zero
 
-  # Test: test/d1-store.test.ts, "writes no more D1 rows per stored request than the global cap allows on the free plan"
+  # Test: test/d1-store.test.ts, "writes no more D1 rows per stored request, stored and later purged, than the free plan allows at the global cap"
   Scenario: The global cap fits the free plan's daily D1 writes
     Given the configured global cap
-    When it is multiplied by the D1 rows one stored request writes
+    When it is multiplied by the D1 rows one request writes when it is stored and when it is purged
     Then the product does not exceed the free plan's 100,000 rows written a day
+
+  # Test: test/store-contract.test.ts, "counts nothing for a new label once the global cap is reached"
+  Scenario: Inventing labels after the global cap writes nothing
+    Given the global daily count is at its cap
+    When requests arrive with new reporter labels
+    Then no daily count is written for them
+
+  # Test: test/limits.test.ts, "keys an IPv6 address on its /64 prefix, so rotating within one /64 does not escape"
+  Scenario: Rotating IPv6 addresses within one /64 does not bypass the limit
+    Given requests from different addresses in one IPv6 /64
+    Then the limiter sees one key for all of them
+
+  # Test: test/limits.test.ts, "refuses every request with 500 when the Worker has no rate limiter binding"
+  Scenario: A Worker without its rate limiter refuses requests
+    Given the Worker has no PROBE_RATE_LIMITER binding
+    When a request arrives
+    Then it receives 500 and nothing is stored
