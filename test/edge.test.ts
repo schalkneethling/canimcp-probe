@@ -116,7 +116,9 @@ describe("Origin", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:6274");
-    expect(response.headers.get("access-control-expose-headers")).toBe("mcp-session-id");
+    expect(response.headers.get("access-control-expose-headers")).toBe(
+      "mcp-session-id, retry-after",
+    );
     expect(response.headers.get("vary")).toContain("Origin");
     expect(harness.store.rows()[0]?.origin).toBe("accepted");
     expect(serialisedStore(harness.store)).not.toContain("6274");
@@ -155,7 +157,7 @@ describe("preflight", () => {
       "access-control-allow-methods": "POST",
       "access-control-allow-headers":
         "content-type, accept, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id",
-      "access-control-expose-headers": "mcp-session-id",
+      "access-control-expose-headers": "mcp-session-id, retry-after",
       "access-control-max-age": "600",
       vary: "Origin",
     });

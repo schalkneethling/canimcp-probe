@@ -11,7 +11,7 @@
 -- One insert writes 5 D1 rows: the table row, the automatic index on the
 -- TEXT primary key (which /forget, issue #9, looks rows up by) and the three
 -- indexes below. ADR-0001's spike table wrote 4, because its key was the
--- rowid; the daily cap in issue #8 should use 5.
+-- rowid. The daily counts in 0002_daily_counts.sql add 1 row each.
 --
 -- Nothing here identifies a person: no IP address, no User-Agent, no
 -- Authorization or Cookie value, no body (pilot spec, section 6).

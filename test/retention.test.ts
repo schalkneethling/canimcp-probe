@@ -55,7 +55,27 @@ describe("purgeExpired", () => {
 
     expect(purged).toBe(1);
     expect(store.rows().map((row) => row.receivedAt)).toEqual([daysAgo(89)]);
-    expect(log.mock.calls).toEqual([[JSON.stringify({ purged: 1 })]]);
+    expect(log.mock.calls).toEqual([[JSON.stringify({ purged: 1, countsPurged: 4 })]]);
+  });
+
+  it("deletes the daily counts of every UTC day before today and keeps today's", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const store = createInMemoryStore({ label: 1, global: 10 });
+    const labelled = (receivedAt: string) => ({
+      ...sampleRow(),
+      reporterLabel: "label-aaaa",
+      receivedAt,
+    });
+    await store.add(labelled("2026-12-16T23:59:59.999Z"));
+    await store.add(labelled("2026-12-17T00:00:00.000Z"));
+
+    await purgeExpired(store, NOW, 90);
+
+    // Yesterday's label and global counts went; today's label count is still at its cap.
+    expect(await store.purgeCountsBefore("2026-12-17")).toBe(0);
+    expect(await store.add(labelled("2026-12-17T09:00:00.000Z"))).toEqual({
+      outcome: "label-cap",
+    });
   });
 
   it("keeps a row received exactly at the cutoff", async () => {

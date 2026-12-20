@@ -282,7 +282,7 @@ describe("tool text for a legacy session", () => {
   it.each([
     [
       "absent",
-      "the client did not send back the Mcp-Session-Id the probe minted on initialize",
+      "the client sent no Mcp-Session-Id: the probe sends one only once it has stored the initialize, and the client must send it back",
       "no",
     ],
     ["foreign", "the Mcp-Session-Id the client sent was not minted by the probe", "no"],

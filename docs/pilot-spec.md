@@ -105,9 +105,11 @@ A reporter label is an optional random string the developer puts in the endpoint
 
 The obvious attack is one person inventing many labels to fake corroboration. Labels are free, so the defence is not the label; it is that canonical data still passes through canimcp's pull-request review, and the published report shows counts a reviewer can judge. Three mechanisms limit cost and noise:
 
-- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged by the probe. Cloudflare's rate limiter keeps a counter for that key during its window, which is the one place an IP-derived value lives, briefly and outside the probe's data. The reporter label is a second, narrower key. A limited request gets 429 with `Retry-After: 60` and no stored row.
+- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged by the probe. Cloudflare's rate limiter keeps a counter for that key during its window, which is the one place an IP-derived value lives, briefly and outside the probe's data. The reporter label is a second, narrower key, so neither many labels from one address nor one label from many addresses gets past it. An IPv6 address is keyed on its /64 prefix, because one host is commonly given a whole /64. A limited request gets 429 with `Retry-After: 60` and no stored row. The limit is 100 requests a minute per key, approximate and counted per Cloudflare location. If the limiter fails on a request, the request is served, because the daily caps still bound what is stored. If the Worker has no limiter binding at all, it refuses every request with 500, because that is a configuration error.
 - **A per-label daily cap** of 500 rows stops one label from flooding the store.
-- **A global daily cap** stops storing once reached, while the protocol is still served and the tool says nothing was stored, and it raises one alert line. An attacker can exhaust it, which blocks legitimate observations for the rest of that day. So it protects cost, not data quality.
+- **A global daily cap** of 7,000 rows stops storing once reached, while the protocol is still served and the tool says nothing was stored, and it raises one alert line. An attacker can exhaust it, which blocks legitimate observations for the rest of that day. So it protects cost, not data quality.
+
+Both caps count rows stored in a UTC day, from 00:00 UTC. A request over either cap is still answered, and its tool text says `Stored: no (daily cap)`. A stored request writes 7 D1 rows, 5 for the observation and 1 for each daily count, and the purge that later deletes it writes up to 7 more, because D1 counts a deleted row as a row written. So at the cap the probe writes at most 98,000 rows a day, inside the Workers Free plan's 100,000 even though the probe runs on Workers Paid. A request that no cap admits writes nothing, apart from one alert mark a day.
 
 Signed observations and maintainer-issued labels would raise the bar, and both are listed as follow-ups rather than built now, because Brandon's review is the real gate.
 
@@ -183,7 +185,7 @@ Never recorded:
 
 ### Retention and deletion
 
-Rows are purged after 90 days. A developer can delete one observation by its id, or all rows for their reporter label, with a `POST /forget` request; the tool's reply gives the exact `curl` command. Published reports are aggregates and cannot be retracted, and the privacy notice says so.
+Rows are purged after 90 days. The daily counts behind the caps in section 4 hold a reporter label too, and the same daily purge deletes every count from before the current UTC day. A developer can delete one observation by its id, or all rows for their reporter label, with a `POST /forget` request; the tool's reply gives the exact `curl` command. Published reports are aggregates and cannot be retracted, and the privacy notice says so.
 
 ### The report's data statement
 
