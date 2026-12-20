@@ -35,7 +35,7 @@ const observed: ObservedRequest = {
   era: "modern",
   clientInfo: { name: "test-client", version: "1.2.3", title: "" },
   capabilities: { roots: { listChanged: true }, elicitation: { form: {}, url: {} } },
-  capabilitiesStoredAs: "verbatim",
+  capabilitiesStoredAs: "whole",
   shapeId: "0123456789abcdef",
   classification: { kind: "modern", messageKind: "request", era: "modern" },
 };
@@ -127,13 +127,13 @@ describe("tool text for every stored form", () => {
   });
 
   it("shows capabilities a client sent in the probe's own forms as what they are", () => {
-    // Small enough to be stored verbatim, so the text must not call it truncated.
+    // Small enough to be stored whole, so the text must not call it truncated.
     const lookalike = { _truncated: true, keys: ["a"], keys_complete: true };
-    expect(linesFor({ capabilities: lookalike, capabilitiesStoredAs: "verbatim" })).toContain(
+    expect(linesFor({ capabilities: lookalike, capabilitiesStoredAs: "whole" })).toContain(
       `Capabilities: ${JSON.stringify(lookalike)}`,
     );
     expect(
-      linesFor({ capabilities: { _type: "string" }, capabilitiesStoredAs: "verbatim" }),
+      linesFor({ capabilities: { _type: "string" }, capabilitiesStoredAs: "whole" }),
     ).toContain('Capabilities: {"_type":"string"}');
   });
 
@@ -198,7 +198,7 @@ describe("tool text for a legacy session", () => {
     protocolRevision: "2025-06-18",
     clientInfo: { name: "legacy-client", version: "0.9.0", title: null },
     capabilities: { roots: { listChanged: true } },
-    capabilitiesStoredAs: "verbatim",
+    capabilitiesStoredAs: "whole",
     classification: { kind: "legacy", reason: "initialize" },
     reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },
   };

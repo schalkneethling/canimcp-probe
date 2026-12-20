@@ -25,7 +25,7 @@ function row(changes: Partial<Observation> = {}): Observation {
     era: "legacy",
     clientInfo: { name: { _truncated: true }, version: null, title: "" },
     capabilities: { roots: { listChanged: true }, experimental: { nested: [1, "two", null] } },
-    capabilitiesStoredAs: "verbatim",
+    capabilitiesStoredAs: "whole",
     shapeId: "0123456789abcdef",
     classification: { kind: "legacy", reason: "no-claim" },
     reply: { status: 200, errorCode: null, negotiatedRevision: null },

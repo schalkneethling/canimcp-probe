@@ -153,7 +153,7 @@ These are copied verbatim into issue #5, which implements them.
 Recorded for each observation:
 - protocol revision, as sent
 - clientInfo name, version and title
-- declared capabilities, verbatim
+- declared capabilities: values under the keys the MCP specification defines (sampling, elicitation, roots, tasks) as sent, and under every other key only each value's type
 - header presence and match facts (whether a header was present, and whether it matched the body), never the header value
 - the JSON-RPC method
 - the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)
@@ -163,7 +163,8 @@ Recorded for each observation:
 - an optional reporter label, from the endpoint path
 - a random observation id
 - the session id the probe minted, used as the encounter id that joins a legacy session's requests
-Every stored string is capped at 200 characters, including each string inside capabilities. Over the cap, the stored value is {"_truncated": true}.
+Every stored string is capped at 200 characters, including each string under a capability key the MCP specification defines. Over the cap, the stored value is {"_truncated": true}.
+Under experimental, extensions and any other capability key the MCP specification does not define, every value is replaced by its JSON type name ("string", "number", "boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.
 Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.
 ```
 
@@ -196,7 +197,7 @@ It never claims nothing personal is stored.
 
 ### Extension and experimental capabilities
 
-The probe database stores capabilities verbatim, capped at 8 KiB, with each string inside them capped at 200 characters. The published report includes only the key paths of `experimental` and `extensions`, never their values, because those values are free-form and can carry vendor detail. Any other top-level key the MCP specification does not define is treated the same way. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
+The probe database stores the capabilities the MCP specification defines (`sampling`, `elicitation`, `roots`, `tasks`) as sent, with each string inside them capped at 200 characters. Under `experimental`, `extensions` and any other key the specification does not define, it stores only each value's JSON type name, never the value, so free text under those keys, such as a local path or a token, never reaches the database (Brandon's answer to question 14). Under the four defined keys a string of up to 200 characters is still stored as sent; issue #38 proposes closing that too. The whole is capped at 8 KiB. The published report includes only the key paths of `experimental` and `extensions`, never their values, because those values are free-form and can carry vendor detail. Any other top-level key the MCP specification does not define is treated the same way. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
 
 ## The dual-era blind spot
 
@@ -416,7 +417,7 @@ Issue #12 turns this sketch into schema version 1. The field names follow issues
     },
     "truncatedCapabilities": {
       "type": "object",
-      "description": "Stored when the verbatim capabilities exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
+      "description": "Stored when the capabilities, in the form the probe stores them, exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
       "required": ["_truncated", "keys", "keys_complete"],
       "additionalProperties": false,
       "properties": {

@@ -170,7 +170,7 @@
     },
     "truncatedCapabilities": {
       "type": "object",
-      "description": "Stored when the verbatim capabilities exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
+      "description": "Stored when the capabilities, in the form the probe stores them, exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
       "required": ["_truncated", "keys", "keys_complete"],
       "additionalProperties": false,
       "properties": {
