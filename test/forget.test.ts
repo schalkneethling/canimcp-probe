@@ -52,7 +52,7 @@ describe("POST /forget", () => {
     const mine = `/mcp/r/${LABEL}`;
     const harness = await harnessWith([mine, `/mcp/r/${OTHER_LABEL}`, mine, "/mcp", mine]);
 
-    const response = await harness.serve(forget({ reporter_token: LABEL }));
+    const response = await harness.serve(forget({ reporter_label: LABEL }));
 
     expect(response.status).toBe(204);
     expect(harness.store.rows().map((row) => row.reporterLabel)).toEqual([OTHER_LABEL, null]);
@@ -66,9 +66,9 @@ describe("POST /forget", () => {
       { observation_id: "not-an-id" },
       { observation_id: 7 },
       { observation_id: null },
-      { reporter_token: "label-with-no-rows" },
-      { reporter_token: "short" },
-      { reporter_token: ["label-aaaa"] },
+      { reporter_label: "label-with-no-rows" },
+      { reporter_label: "short" },
+      { reporter_label: ["label-aaaa"] },
     ]) {
       const response = await harness.serve(forget(body));
       answers.push([response.status, [...response.headers], await response.text()]);
@@ -89,7 +89,7 @@ describe("POST /forget", () => {
     const harness = createHarness({ store: { forgetObservation, forgetLabel } });
     for (const value of [7, null, true, ["label-aaaa"], { a: 1 }]) {
       expect((await harness.serve(forget({ observation_id: value }))).status).toBe(404);
-      expect((await harness.serve(forget({ reporter_token: value }))).status).toBe(404);
+      expect((await harness.serve(forget({ reporter_label: value }))).status).toBe(404);
     }
     expect(forgetObservation).not.toHaveBeenCalled();
     expect(forgetLabel).not.toHaveBeenCalled();
@@ -116,12 +116,12 @@ describe("POST /forget", () => {
       '"observation_id"',
       "{}",
       JSON.stringify({ id }),
-      JSON.stringify({ observation_id: id, reporter_token: LABEL }),
+      JSON.stringify({ observation_id: id, reporter_label: LABEL }),
     ]) {
       const response = await harness.serve(forget(body));
       expect([response.status, await response.json()], body.slice(0, 60)).toEqual([
         400,
-        { error: "Send a JSON body of at most 1 KiB with either observation_id or reporter_token" },
+        { error: "Send a JSON body of at most 1 KiB with either observation_id or reporter_label" },
       ]);
     }
     expect(harness.store.rows()).toHaveLength(1);
@@ -156,7 +156,7 @@ describe("POST /forget", () => {
     denies = true;
 
     const response = await harness.serve(
-      forget({ reporter_token: LABEL }, { "cf-connecting-ip": "203.0.113.77" }),
+      forget({ reporter_label: LABEL }, { "cf-connecting-ip": "203.0.113.77" }),
     );
 
     expect(response.status).toBe(429);
@@ -179,7 +179,7 @@ describe("POST /forget", () => {
       }),
     });
     failing = true;
-    const response = await harness.serve(forget({ reporter_token: LABEL }));
+    const response = await harness.serve(forget({ reporter_label: LABEL }));
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("60");
     expect(await response.json()).toEqual({ error: "Try again later" });
@@ -190,7 +190,7 @@ describe("POST /forget", () => {
   it("answers 500 when the Worker has no rate limiter binding", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const harness = createHarness({ limiterFor: (env) => rateLimiterOf(env.PROBE_RATE_LIMITER) });
-    const response = await harness.serveWith(forget({ reporter_token: LABEL }), {
+    const response = await harness.serveWith(forget({ reporter_label: LABEL }), {
       SESSION_ID_KEY: SESSION_KEY,
     } as unknown as Env);
     expect(response.status).toBe(500);
@@ -225,7 +225,7 @@ describe("POST /forget", () => {
     for (const request of [
       forget({ observation_id: "x" }),
       forget("not json"),
-      forget({ reporter_token: LABEL }, { origin: "https://evil.example" }),
+      forget({ reporter_label: LABEL }, { origin: "https://evil.example" }),
       new Request(`${ORIGIN}/forget`),
     ]) {
       expect((await harness.serve(request)).status).toBeLessThan(500);

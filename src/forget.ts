@@ -8,7 +8,7 @@ export const FORGET_PATH = "/forget";
 const MAX_FORGET_BYTES = 1024;
 
 const UNUSABLE_BODY =
-  "Send a JSON body of at most 1 KiB with either observation_id or reporter_token";
+  "Send a JSON body of at most 1 KiB with either observation_id or reporter_label";
 
 /** One deletion request; the value is `unknown` because a malformed one is answered as a miss. */
 type Target = { by: "observation" | "label"; value: unknown };
@@ -79,7 +79,7 @@ async function targetOf(request: Request): Promise<Target | null> {
   }
   if (typeof body !== "object" || body === null) return null;
   const id = "observation_id" in body ? { value: body.observation_id } : null;
-  const label = "reporter_token" in body ? { value: body.reporter_token } : null;
+  const label = "reporter_label" in body ? { value: body.reporter_label } : null;
   // A body naming both is ambiguous, so it deletes neither.
   if (id !== null && label !== null) return null;
   if (id !== null) return { by: "observation", ...id };
