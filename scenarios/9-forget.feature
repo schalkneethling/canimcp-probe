@@ -28,6 +28,13 @@ Feature: A developer deletes their own rows without signing in
     When the label is posted to /forget
     Then the daily count that holds the label is deleted as well
 
+  # Test: test/store-contract.test.ts, "forgets a label's counts from every day, as after a missed purge, and no other scope's"
+  Scenario: Counts a missed purge left behind
+    Given a reporter label with daily counts from several earlier days
+    When the label is posted to /forget
+    Then all of its counts are deleted
+    And the global counts and other labels' counts remain
+
   # Test: test/forget.test.ts, "answers an unknown id, a malformed id and a label with no rows identically"
   Scenario: A miss reveals nothing
     Given an unknown id, a malformed id, and a label with no rows

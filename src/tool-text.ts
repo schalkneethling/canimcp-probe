@@ -83,7 +83,7 @@ const RETENTION_TEXT: Record<Exclude<RowStorage, "capped">, (days: number) => st
   failed: (days) =>
     `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
   "after-reply": (days) =>
-    `the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after ${days} days`,
+    `the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after ${days} days. If the command below answers 404, run it again after a few seconds`,
 };
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {

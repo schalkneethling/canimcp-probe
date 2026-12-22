@@ -1,5 +1,5 @@
 import type { Observation } from "./observation.ts";
-import { DAILY_CAPS, dayOf, type DailyCaps, unpurgedDays } from "./limits.ts";
+import { DAILY_CAPS, dayOf, type DailyCaps } from "./limits.ts";
 import type { ObservationStore } from "./store.ts";
 
 /**
@@ -103,9 +103,20 @@ const FORGET_OBSERVATION = "DELETE FROM observations WHERE observation_id = ?1";
 
 const FORGET_LABEL = "DELETE FROM observations WHERE reporter_label = ?1";
 
-// Names its days, so D1 looks up two primary keys instead of scanning every count.
-const FORGET_LABEL_COUNTS =
-  "DELETE FROM daily_counts WHERE day IN (?2, ?3) AND scope = 'label:' || ?1";
+/**
+ * Deletes a label's count from every day, without scanning every count. The
+ * key is (day, scope), so `days` first steps from each day to the next with
+ * one key lookup, and the DELETE then looks the scope up in each. The last
+ * step is NULL, which matches no day.
+ */
+const FORGET_LABEL_COUNTS = `WITH RECURSIVE days(day) AS (
+    SELECT min(day) FROM daily_counts
+    UNION ALL
+    SELECT (SELECT min(day) FROM daily_counts WHERE day > days.day)
+    FROM days WHERE days.day IS NOT NULL
+  )
+  DELETE FROM daily_counts
+  WHERE day IN (SELECT day FROM days) AND scope = 'label:' || ?1`;
 
 /**
  * The store the Worker uses. Each row is one INSERT, and nothing updates it;
@@ -177,11 +188,11 @@ export function createD1Store(db: D1Database, caps: DailyCaps = DAILY_CAPS): Obs
       const { meta } = await db.prepare(FORGET_OBSERVATION).bind(observationId).run();
       return meta.changes;
     },
-    async forgetLabel(label, now) {
+    async forgetLabel(label) {
       // One batch, so the rows and the counts go together or not at all.
       const [rows] = await db.batch([
         db.prepare(FORGET_LABEL).bind(label),
-        db.prepare(FORGET_LABEL_COUNTS).bind(label, ...unpurgedDays(now)),
+        db.prepare(FORGET_LABEL_COUNTS).bind(label),
       ]);
       return rows?.meta.changes ?? 0;
     },

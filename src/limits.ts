@@ -83,15 +83,6 @@ export const GLOBAL_CAP_ALERT = "global daily cap reached";
 export const dayOf = (receivedAt: string): string => receivedAt.slice(0, 10);
 
 /**
- * The UTC days whose daily counts can still exist at `now`: today, and
- * yesterday until the daily purge has run (retention.ts).
- */
-export function unpurgedDays(now: Date): [today: string, yesterday: string] {
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  return [dayOf(now.toISOString()), dayOf(yesterday.toISOString())];
-}
-
-/**
  * Asks whether a request with this key may go ahead. The Worker wraps the
  * Rate Limiting binding; tests pass a stub.
  */

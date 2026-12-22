@@ -1,4 +1,4 @@
-import { DAILY_CAPS, dayOf, type DailyCaps, unpurgedDays } from "./limits.ts";
+import { DAILY_CAPS, dayOf, type DailyCaps } from "./limits.ts";
 import type { Observation } from "./observation.ts";
 
 /**
@@ -48,12 +48,12 @@ export type ObservationStore = {
   forgetObservation(observationId: string): Promise<number>;
   /**
    * Deletes every row of a reporter label and resolves to how many rows went.
-   * It also deletes the label's daily counts for `now`'s UTC day and the day
-   * before, the only days the daily purge has not yet cleared, because a count
-   * holds the label. That restarts the label's cap, which costs nothing: a new
-   * label starts at zero too, and the global count stays.
+   * It also deletes the label's daily counts, whatever their day, because a
+   * count holds the label and a missed purge can leave old ones. That restarts
+   * the label's cap, which costs nothing: a new label starts at zero too, and
+   * the global counts stay. A row still being written can land afterwards.
    */
-  forgetLabel(label: string, now: Date): Promise<number>;
+  forgetLabel(label: string): Promise<number>;
 };
 
 /**
@@ -127,8 +127,10 @@ export function createInMemoryStore(caps: DailyCaps = DAILY_CAPS): ObservationSt
     async forgetObservation(observationId) {
       return removeWhere((row) => row.observationId === observationId);
     },
-    async forgetLabel(label, now) {
-      for (const day of unpurgedDays(now)) counts.delete(`${day} label:${label}`);
+    async forgetLabel(label) {
+      for (const [key, { day }] of counts) {
+        if (key === `${day} label:${label}`) counts.delete(key);
+      }
       return removeWhere((row) => row.reporterLabel === label);
     },
     rows: () => rows,

@@ -42,7 +42,7 @@ export function createHarness({
       purgeCountsBefore: (day) =>
         (storeOverride?.purgeCountsBefore ?? store.purgeCountsBefore)(day),
       forgetObservation: (id) => (storeOverride?.forgetObservation ?? store.forgetObservation)(id),
-      forgetLabel: (label, now) => (storeOverride?.forgetLabel ?? store.forgetLabel)(label, now),
+      forgetLabel: (label) => (storeOverride?.forgetLabel ?? store.forgetLabel)(label),
     }),
     // Every request is allowed unless a test passes its own limiter.
     limiterFor: () => ({ allows: async () => true }),

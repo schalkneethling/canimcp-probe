@@ -47,16 +47,12 @@ export function forgetCommand(forgetUrl: string, observationId: string): string 
  * The Content-Type is not checked: the body either parses as JSON or it does
  * not. Nothing from the request is logged.
  */
-export async function answerForget(
-  request: Request,
-  store: ObservationStore,
-  now: Date,
-): Promise<Response> {
+export async function answerForget(request: Request, store: ObservationStore): Promise<Response> {
   if (request.method !== "POST") return forgetError(405, "Method not allowed", { allow: "POST" });
   const target = await targetOf(request);
   if (target === null) return forgetError(400, UNUSABLE_BODY);
   try {
-    const deleted = await deleteTarget(target, store, now);
+    const deleted = await deleteTarget(target, store);
     return deleted > 0
       ? new Response(null, { status: 204 })
       : forgetError(404, "Nothing to delete");
@@ -66,9 +62,9 @@ export async function answerForget(
   }
 }
 
-async function deleteTarget({ by, value }: Target, store: ObservationStore, now: Date) {
+async function deleteTarget({ by, value }: Target, store: ObservationStore) {
   if (typeof value !== "string") return 0;
-  return by === "observation" ? store.forgetObservation(value) : store.forgetLabel(value, now);
+  return by === "observation" ? store.forgetObservation(value) : store.forgetLabel(value);
 }
 
 /** What the body asks to delete, or `null` when it is not one deletion request. */

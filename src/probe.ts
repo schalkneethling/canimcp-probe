@@ -71,8 +71,7 @@ export function createProbe({
 } {
   return {
     async fetch(request, env, ctx) {
-      const arrived = now();
-      const receivedAt = arrived.toISOString();
+      const receivedAt = now().toISOString();
       const url = new URL(request.url);
       const route = routeOf(url.pathname);
       const forgetting = url.pathname === FORGET_PATH;
@@ -103,7 +102,7 @@ export function createProbe({
         // /forget: no row, no CORS headers, and the same Origin rule as the MCP
         // paths, so a page cannot spend its visitors' addresses on guessing labels.
         if (!originAllowed) return forgetError(403, "Origin not allowed");
-        return answerForget(request, store, arrived);
+        return answerForget(request, store);
       }
       // Imported only when a request is observed, so OPTIONS and a rejected
       // Origin cost no key import or signature check.
