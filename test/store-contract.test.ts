@@ -235,4 +235,59 @@ describe.each(implementations)("the %s store", (_name, open) => {
       expect(DAILY_CAPS).toEqual({ label: 500, global: 7_000 });
     });
   });
+
+  describe("forgetting", () => {
+    const now = new Date("2026-12-17T01:00:00.000Z");
+    const labelled = (label: string | null, receivedAt = "2026-12-17T00:30:00.000Z") =>
+      row({ reporterLabel: label, encounterId: "f1", receivedAt });
+
+    it("deletes one observation by its id, and only once", async () => {
+      const [gone, kept] = [labelled(null), labelled(null)];
+      await store.add(gone);
+      await store.add(kept);
+      expect(await store.forgetObservation(gone.observationId)).toBe(1);
+      expect(await store.getEncounter("f1")).toEqual([kept]);
+      expect(await store.forgetObservation(gone.observationId)).toBe(0);
+    });
+
+    it("deletes every row of a label, whatever its age, and no other label's", async () => {
+      const kept = [labelled("label-bbbb"), labelled(null)];
+      await store.add(labelled("label-aaaa", "2026-10-01T00:00:00.000Z"));
+      for (const other of kept) await store.add(other);
+      await store.add(labelled("label-aaaa"));
+      expect(await store.forgetLabel("label-aaaa", now)).toBe(2);
+      expect(await store.getEncounter("f1")).toEqual(kept);
+      expect(await store.forgetLabel("label-aaaa", now)).toBe(0);
+    });
+
+    it("forgets a label's daily count with its rows", async () => {
+      const capped = await open({ label: 1, global: 4 });
+      // Before the 03:17 purge, yesterday's counts are still there.
+      await capped.add(labelled("label-aaaa", "2026-12-16T23:00:00.000Z"));
+      await capped.add(labelled("label-aaaa"));
+      await capped.add(labelled("label-bbbb"));
+      expect(await capped.forgetLabel("label-aaaa", now)).toBe(2);
+      expect(await capped.add(labelled("label-bbbb"))).toEqual({ outcome: "label-cap" });
+      // Left: two days' global counts and label-bbbb's.
+      expect(await capped.purgeCountsBefore("2026-12-18")).toBe(3);
+    });
+
+    it("forgets a label's daily count even when its rows were already deleted by id", async () => {
+      const only = labelled("label-aaaa");
+      await store.add(only);
+      await store.forgetObservation(only.observationId);
+      expect(await store.forgetLabel("label-aaaa", now)).toBe(0);
+      expect(await store.purgeCountsBefore("2026-12-18")).toBe(1);
+    });
+
+    it("keeps the global count, so forgetting never reopens a full day", async () => {
+      const capped = await open({ label: 5, global: 1 });
+      await capped.add(labelled("label-aaaa"));
+      await capped.forgetLabel("label-aaaa", now);
+      expect(await capped.add(labelled("label-aaaa"))).toEqual({
+        outcome: "global-cap",
+        alert: true,
+      });
+    });
+  });
 });

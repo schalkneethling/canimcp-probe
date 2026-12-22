@@ -17,8 +17,9 @@ export const LABEL_DAILY_CAP = 500;
  * and when the daily purge deletes it, which D1 also counts as rows written.
  * At steady state a day's purge deletes about as many rows as a day stores,
  * so 7,000 rows at 7 + 7 rows each write at most 98,000 of the free plan's
- * 100,000 a day. /forget (issue #9) deletes rows early, which moves their
- * purge cost rather than adding to it.
+ * 100,000 a day. That does not count /forget, which moves a row's purge cost
+ * to the day it is forgotten: forgetting many rows at once can take that day
+ * over 100,000.
  */
 export const GLOBAL_DAILY_CAP = 7_000;
 
@@ -80,6 +81,15 @@ export const GLOBAL_CAP_ALERT = "global daily cap reached";
 
 /** The UTC day a row counts towards, from its ISO 8601 `receivedAt`. */
 export const dayOf = (receivedAt: string): string => receivedAt.slice(0, 10);
+
+/**
+ * The UTC days whose daily counts can still exist at `now`: today, and
+ * yesterday until the daily purge has run (retention.ts).
+ */
+export function unpurgedDays(now: Date): [today: string, yesterday: string] {
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  return [dayOf(now.toISOString()), dayOf(yesterday.toISOString())];
+}
 
 /**
  * Asks whether a request with this key may go ahead. The Worker wraps the

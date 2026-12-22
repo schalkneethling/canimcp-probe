@@ -59,7 +59,7 @@ describe("tool text", () => {
       "Retention: the probe stored this observation, and deletes it after 30 days",
     );
     expect(lines).toContain(
-      `Delete this observation: POST {"observation_id": "${observed.observationId}"} to ${FORGET_URL}`,
+      `Delete this observation: curl -i '${FORGET_URL}' -H 'Content-Type: application/json' -d '{"observation_id":"${observed.observationId}"}'`,
     );
   });
 
@@ -69,7 +69,7 @@ describe("tool text", () => {
       "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
     expect(lines).toContain(
-      `Delete this observation: POST {"observation_id": "${observed.observationId}"} to ${FORGET_URL}`,
+      `Delete this observation: curl -i '${FORGET_URL}' -H 'Content-Type: application/json' -d '{"observation_id":"${observed.observationId}"}'`,
     );
   });
 

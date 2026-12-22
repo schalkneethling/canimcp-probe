@@ -1,4 +1,4 @@
-import { DAILY_CAPS, dayOf, type DailyCaps } from "./limits.ts";
+import { DAILY_CAPS, dayOf, type DailyCaps, unpurgedDays } from "./limits.ts";
 import type { Observation } from "./observation.ts";
 
 /**
@@ -13,7 +13,8 @@ export type AddOutcome =
 
 /**
  * Where rows go. Rows are written once and never updated, so the store has
- * `add`, a read and the retention purge, and no way to change a row. The
+ * `add`, a read, the retention purge and the deletions /forget makes, and no
+ * way to change a row. The
  * Worker uses the D1 implementation (d1-store.ts); tests use both.
  */
 export type ObservationStore = {
@@ -43,6 +44,16 @@ export type ObservationStore = {
    * it is kept only while it is needed.
    */
   purgeCountsBefore(day: string): Promise<number>;
+  /** Deletes the row with this observation id and resolves to how many rows went: 1 or 0. */
+  forgetObservation(observationId: string): Promise<number>;
+  /**
+   * Deletes every row of a reporter label and resolves to how many rows went.
+   * It also deletes the label's daily counts for `now`'s UTC day and the day
+   * before, the only days the daily purge has not yet cleared, because a count
+   * holds the label. That restarts the label's cap, which costs nothing: a new
+   * label starts at zero too, and the global count stays.
+   */
+  forgetLabel(label: string, now: Date): Promise<number>;
 };
 
 /**
@@ -60,6 +71,13 @@ export function createInMemoryStore(caps: DailyCaps = DAILY_CAPS): ObservationSt
     const key = `${day} ${scope}`;
     const entry = counts.get(key) ?? { day, count: 0, alerted: false };
     return { entry, save: () => counts.set(key, entry) };
+  };
+  /** Deletes the rows that match and returns how many there were. */
+  const removeWhere = (matches: (row: Observation) => boolean) => {
+    const kept = rows.filter((row) => !matches(row));
+    const removed = rows.length - kept.length;
+    rows.splice(0, rows.length, ...kept);
+    return removed;
   };
   return {
     async add(observation) {
@@ -94,10 +112,7 @@ export function createInMemoryStore(caps: DailyCaps = DAILY_CAPS): ObservationSt
         .toSorted((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
     },
     async purgeBefore(cutoff) {
-      const kept = rows.filter((row) => row.receivedAt >= cutoff);
-      const purged = rows.length - kept.length;
-      rows.splice(0, rows.length, ...kept);
-      return purged;
+      return removeWhere((row) => row.receivedAt < cutoff);
     },
     async purgeCountsBefore(day) {
       let purged = 0;
@@ -108,6 +123,13 @@ export function createInMemoryStore(caps: DailyCaps = DAILY_CAPS): ObservationSt
         }
       }
       return purged;
+    },
+    async forgetObservation(observationId) {
+      return removeWhere((row) => row.observationId === observationId);
+    },
+    async forgetLabel(label, now) {
+      for (const day of unpurgedDays(now)) counts.delete(`${day} label:${label}`);
+      return removeWhere((row) => row.reporterLabel === label);
     },
     rows: () => rows,
   };

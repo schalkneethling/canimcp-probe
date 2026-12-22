@@ -1,7 +1,7 @@
 // Every key was checked against node_modules/wrangler/config-schema.json
 // (wrangler 4.172.1). Issue #11 adds routes and logging, creates the remote D1
 // database and provisions the secret below; the endpoint is not deployed
-// before issue #9 lands.
+// before then.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "canimcp-probe",

@@ -1,5 +1,5 @@
 import type { Observation } from "./observation.ts";
-import { DAILY_CAPS, dayOf, type DailyCaps } from "./limits.ts";
+import { DAILY_CAPS, dayOf, type DailyCaps, unpurgedDays } from "./limits.ts";
 import type { ObservationStore } from "./store.ts";
 
 /**
@@ -99,6 +99,14 @@ const DELETE_BEFORE = "DELETE FROM observations WHERE received_at < ?1";
 
 const DELETE_COUNTS_BEFORE = "DELETE FROM daily_counts WHERE day < ?1";
 
+const FORGET_OBSERVATION = "DELETE FROM observations WHERE observation_id = ?1";
+
+const FORGET_LABEL = "DELETE FROM observations WHERE reporter_label = ?1";
+
+// Names its days, so D1 looks up two primary keys instead of scanning every count.
+const FORGET_LABEL_COUNTS =
+  "DELETE FROM daily_counts WHERE day IN (?2, ?3) AND scope = 'label:' || ?1";
+
 /**
  * The store the Worker uses. Each row is one INSERT, and nothing updates it;
  * the daily counts beside it are updated as rows are stored.
@@ -164,6 +172,18 @@ export function createD1Store(db: D1Database, caps: DailyCaps = DAILY_CAPS): Obs
     async purgeCountsBefore(day) {
       const { meta } = await db.prepare(DELETE_COUNTS_BEFORE).bind(day).run();
       return meta.changes;
+    },
+    async forgetObservation(observationId) {
+      const { meta } = await db.prepare(FORGET_OBSERVATION).bind(observationId).run();
+      return meta.changes;
+    },
+    async forgetLabel(label, now) {
+      // One batch, so the rows and the counts go together or not at all.
+      const [rows] = await db.batch([
+        db.prepare(FORGET_LABEL).bind(label),
+        db.prepare(FORGET_LABEL_COUNTS).bind(label, ...unpurgedDays(now)),
+      ]);
+      return rows?.meta.changes ?? 0;
     },
   };
 }
