@@ -57,6 +57,19 @@ describe("failures inside the probe", () => {
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
   });
 
+  it("logs an unknown store error when the store rejects with no error at all", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const harness = createHarness({
+      store: { add: () => Promise.reject(undefined), getEncounter: () => Promise.resolve([]) },
+    });
+    const response = await harness.serve(describeObservationCall());
+    await response.text();
+    await harness.settle();
+
+    expect(response.status).toBe(200);
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "unknown" })]]);
+  });
+
   it("tells a tools/call client its observation was not stored when the write fails, and tries once", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let adds = 0;
@@ -107,7 +120,7 @@ describe("failures inside the probe", () => {
       store: {
         add: async (row) => {
           adds += 1;
-          await inner.add(row);
+          return inner.add(row);
         },
       },
     });
@@ -149,7 +162,7 @@ describe("failures inside the probe", () => {
     expect(rows[0]?.reply.errorCode).toBe(messages[0]?.error?.code ?? null);
     const text = messages.find((message) => message.id === 1)?.result?.content[0]?.text ?? "";
     expect(text.split("\n")).toContain(
-      "Retention: the probe stores this observation after it replies, unless the write fails; if it is stored, it deletes it after 90 days",
+      "Retention: the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after 90 days",
     );
   });
 

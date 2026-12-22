@@ -98,7 +98,7 @@ describe("a legacy session", () => {
     expect(lines).toContain("Session id header: absent");
     expect(lines).toContain("Echoed session id: no");
     expect(lines).toContain(
-      "Declaration: not joined, because the client did not send back the Mcp-Session-Id the probe minted on initialize",
+      "Declaration: not joined, because the client sent no Mcp-Session-Id: the probe sends one only once it has stored the initialize, and the client must send it back",
     );
     expect(lines.some((line) => line.startsWith("Negotiated version"))).toBe(false);
     const call = harness.store.rows().at(-1);
@@ -348,7 +348,7 @@ describe("review findings", () => {
     await harness.settle();
     const lines = await toolText(await harness.serve(legacyRequest("tools/call", DESCRIBE)));
     expect(lines).toContain(
-      "Declaration: not joined, because the client did not send back the Mcp-Session-Id the probe minted on initialize",
+      "Declaration: not joined, because the client sent no Mcp-Session-Id: the probe sends one only once it has stored the initialize, and the client must send it back",
     );
   });
 
@@ -381,7 +381,9 @@ describe("review findings", () => {
     await response.text();
     expect(response.headers.get("mcp-session-id")).toMatch(MINTED_FORM);
     expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:6274");
-    expect(response.headers.get("access-control-expose-headers")).toBe("mcp-session-id");
+    expect(response.headers.get("access-control-expose-headers")).toBe(
+      "mcp-session-id, retry-after",
+    );
   });
 
   it.each(["GET", "DELETE"])(
@@ -425,7 +427,7 @@ describe("review findings", () => {
       store: {
         add: async (row) => {
           await written;
-          await inner.add(row);
+          return inner.add(row);
         },
         getEncounter: (id) => inner.getEncounter(id),
       },

@@ -12,10 +12,11 @@ import privacyLists from "./privacy-lists.json" with { type: "json" };
 /**
  * What became of this request's row when the tool answered: stored, failed
  * (the write was rejected, which does not prove that nothing was committed),
- * or still to be written after the reply, as for a request in a legacy
+ * not stored because its reporter label or the whole probe reached a daily
+ * cap, or still to be written after the reply, as for a request in a legacy
  * JSON-RPC batch, whose reply the probe only knows once every call is answered.
  */
-export type RowStorage = "stored" | "failed" | "after-reply";
+export type RowStorage = "stored" | "failed" | "capped" | "after-reply";
 
 /** What the tool text needs besides the request itself. */
 export type ToolTextContext = {
@@ -57,12 +58,18 @@ export function describeObservation(
     ["Reporter label", observed.reporterLabel ?? "(none)"],
     ["Shape id", observed.shapeId ?? "(none)"],
     // A tools/call row is stored before the tool answers, so this reports the
-    // outcome, except in a batch, whose row is written after the reply.
-    ["Retention", RETENTION_TEXT[storage](retentionDays)],
-    [
-      "Delete this observation",
-      `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
-    ],
+    // outcome, except in a batch, whose row is written after the reply. A row
+    // a daily cap refused was never stored, so there is nothing to keep or
+    // delete.
+    ...(storage === "capped"
+      ? [["Stored", "no (daily cap)"] satisfies [string, string]]
+      : ([
+          ["Retention", RETENTION_TEXT[storage](retentionDays)],
+          [
+            "Delete this observation",
+            `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
+          ],
+        ] satisfies [string, string][])),
     ["Never recorded", privacyLists.neverRecorded.join("; ")],
   ];
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
@@ -73,12 +80,12 @@ export function describeObservation(
  * have been committed (D1's retry guidance), so a failed write is reported as
  * unconfirmed, and its deletion command stays.
  */
-const RETENTION_TEXT: Record<RowStorage, (days: number) => string> = {
+const RETENTION_TEXT: Record<Exclude<RowStorage, "capped">, (days: number) => string> = {
   stored: (days) => `the probe stored this observation, and deletes it after ${days} days`,
   failed: (days) =>
     `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
   "after-reply": (days) =>
-    `the probe stores this observation after it replies, unless the write fails; if it is stored, it deletes it after ${days} days`,
+    `the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after ${days} days`,
 };
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {
@@ -89,7 +96,8 @@ const SESSION_ID_TEXT: Record<SessionIdFact, string> = {
 
 /** Why a legacy request could not be joined to its session's initialize declaration. */
 const NOT_JOINED_BECAUSE: Record<SessionIdFact, string> = {
-  absent: "the client did not send back the Mcp-Session-Id the probe minted on initialize",
+  absent:
+    "the client sent no Mcp-Session-Id: the probe sends one only once it has stored the initialize, and the client must send it back",
   foreign: "the Mcp-Session-Id the client sent was not minted by the probe",
   minted: "the probe has no initialize request stored for this session",
 };

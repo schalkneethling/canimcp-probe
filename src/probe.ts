@@ -8,6 +8,7 @@ import { classificationOf, eraOf } from "./classification.ts";
 import { jsonRpcError, preflightResponse, routeOf, withCors } from "./edge.ts";
 import { encounterViewOf, type EncounterView } from "./encounter.ts";
 import { headerFactsOf } from "./header-facts.ts";
+import { addressKeyOf, GLOBAL_CAP_ALERT, rateLimiterOf, type RateLimiter } from "./limits.ts";
 import { acceptPreference, declarationsOf, shapeIdOf } from "./normalise.ts";
 import type { Classification, Observation, ObservedRequest, ProbeReply } from "./observation.ts";
 import { replyOf, splitReply } from "./reply.ts";
@@ -32,11 +33,21 @@ export type ProbeDependencies = {
   /** The store for a request, from its bindings: the Worker passes D1, tests pass memory. */
   storeFor: (env: Env) => ObservationStore;
   createHandler?: (observed: ObservedRequest, context: ToolContext) => ProbeHandler;
+  /**
+   * The rate limiter for a request: the Worker wraps its binding, tests pass
+   * a stub. `null` means the binding is missing.
+   */
+  limiterFor?: (env: Env) => RateLimiter | null;
+  /** Raises the global cap's one alert line; it is only ever given fixed text. */
+  alert?: (text: string) => void;
   now?: () => Date;
   newId?: () => string;
 };
 
 type EdgeReason = Extract<Classification, { kind: "edge" }>["why"];
+
+/** What became of a row the probe tried to store. */
+type Recorded = Exclude<RowStorage, "after-reply">;
 type Body = { ok: true; value: unknown } | { ok: false; why: EdgeReason };
 
 /**
@@ -50,6 +61,8 @@ type Body = { ok: true; value: unknown } | { ok: false; why: EdgeReason };
 export function createProbe({
   storeFor,
   createHandler = createSdkHandler,
+  limiterFor = (env) => rateLimiterOf(env.PROBE_RATE_LIMITER),
+  alert = (text) => console.warn(JSON.stringify({ alert: text })),
   now = () => new Date(),
   newId = () => crypto.randomUUID(),
 }: ProbeDependencies): {
@@ -68,6 +81,20 @@ export function createProbe({
       const originPresent = originHeader !== null && originHeader !== "";
       const originAllowed = validateOriginHeader(originHeader, allowedHostnames(env)).ok;
       const corsOrigin = originPresent && originAllowed ? originHeader : null;
+      const limiter = limiterFor(env);
+      if (limiter === null) {
+        // A missing binding is a configuration error, so the probe refuses
+        // every request rather than run with no rate limit.
+        console.warn(JSON.stringify({ configError: "PROBE_RATE_LIMITER" }));
+        return withCors(jsonRpcError(500, -32603, "Internal error"), corsOrigin);
+      }
+      if (!(await rateLimitAllows(limiter, request.headers, route.label))) {
+        // No row: a limited client gets nothing stored, whatever it sent.
+        return withCors(
+          jsonRpcError(429, -32000, "Too many requests", { "retry-after": "60" }),
+          corsOrigin,
+        );
+      }
       // Imported only when a request is observed, so OPTIONS and a rejected
       // Origin cost no key import or signature check.
       let sessionKey: Promise<CryptoKey | null> | undefined;
@@ -103,21 +130,26 @@ export function createProbe({
         };
       };
       /**
-       * Writes the row with its reply. The returned promise tells a
-       * caller that waits for it whether the row was stored; a failed write is
-       * logged and never thrown, so the client is still answered.
+       * Writes the row with its reply, unless a daily cap refuses it. The
+       * returned promise tells a caller that waits for it what became of the
+       * row; a failed write is logged and never thrown, so the client is
+       * still answered.
        */
       const record = (
         observed: ObservedRequest,
         reply: ProbeReply | Promise<ProbeReply>,
-      ): Promise<boolean> => {
+      ): Promise<Recorded> => {
         const write = Promise.resolve(reply)
           .then((facts) => store.add({ ...observed, reply: facts }))
           .then(
-            () => true,
-            (error: unknown) => {
+            (added): Recorded => {
+              if (added.outcome === "stored") return "stored";
+              if (added.outcome === "global-cap" && added.alert) alert(GLOBAL_CAP_ALERT);
+              return "capped";
+            },
+            (error: unknown): Recorded => {
               console.warn(JSON.stringify({ storeError: (error as Error)?.name ?? "unknown" }));
-              return false;
+              return "failed";
             },
           );
         ctx.waitUntil(write);
@@ -202,12 +234,12 @@ export function createProbe({
       // single request is settled: a result, status 200, no error code. In a
       // legacy batch the reply starts with whichever call is answered first,
       // so a batch's row waits for the reply like any other.
-      let storedByTool: Promise<boolean> | null = null;
+      let storedByTool: Promise<Recorded> | null = null;
       const singleRequest = !Array.isArray(body.value);
       const storeRow = async (): Promise<RowStorage> => {
         if (!singleRequest) return "after-reply";
         storedByTool ??= record(observed, TOOL_RESULT_REPLY);
-        return (await storedByTool) ? "stored" : "failed";
+        return storedByTool;
       };
       try {
         const encounter = await encounterFor(observed);
@@ -234,10 +266,11 @@ export function createProbe({
           // Written before the client learns the id, so the session's next
           // request always finds its initialize row (ObservationStore). If the
           // write fails, the client gets its reply without an id, because a
-          // minted id with no stored declaration could never be joined. The
-          // row is not written a second time.
-          const stored = await record({ ...observed, encounterId: minted.encounterId }, facts);
-          if (!stored) return withCors(clientResponse, corsOrigin);
+          // minted id with no stored declaration could never be joined, and
+          // the same holds for a row a daily cap refused. The row is not
+          // written a second time.
+          const recorded = await record({ ...observed, encounterId: minted.encounterId }, facts);
+          if (recorded !== "stored") return withCors(clientResponse, corsOrigin);
           const headers = new Headers(clientResponse.headers);
           headers.set("mcp-session-id", minted.header);
           return withCors(
@@ -281,6 +314,33 @@ async function encounterView(
     }
   }
   return encounterViewOf(observed, rows);
+}
+
+/**
+ * Whether the rate limiter lets the request through. It is keyed on the
+ * connecting IP address and, separately, on the reporter label, so neither
+ * new labels from one address nor one label from many addresses get past it.
+ * The address is read here, handed to the limiter and dropped: it is never
+ * stored, logged or put in a response (pilot spec, section 4). A limiter that
+ * fails lets the request through, because the daily caps still bound what is
+ * stored, and only the error's name is logged, as its message could hold the
+ * key.
+ */
+async function rateLimitAllows(
+  limiter: RateLimiter,
+  headers: Headers,
+  label: string | null,
+): Promise<boolean> {
+  // Cloudflare sets CF-Connecting-IP on every request it passes to a Worker.
+  const keys = [addressKeyOf(headers.get("cf-connecting-ip"))];
+  if (label !== null) keys.push(`label:${label}`);
+  try {
+    const allowed = await Promise.all(keys.map((key) => limiter.allows(key)));
+    return allowed.every(Boolean);
+  } catch (error) {
+    console.warn(JSON.stringify({ rateLimitError: (error as Error)?.name ?? "unknown" }));
+    return true;
+  }
 }
 
 /**

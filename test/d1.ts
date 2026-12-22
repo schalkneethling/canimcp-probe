@@ -22,6 +22,8 @@ function wranglerD1(persistTo: string, args: string[]): string {
 
 export type LocalD1 = {
   db: D1Database;
+  /** The local Rate Limiting binding from wrangler.jsonc, for tests of the whole Worker. */
+  rateLimiter: RateLimit;
   /** Runs migrations/0001_init.sql again, outside the migrations table, as a second apply would. */
   executeMigrationFile(): void;
   dispose(): Promise<void>;
@@ -45,6 +47,7 @@ export async function openLocalD1(): Promise<LocalD1> {
   });
   return {
     db: proxy.env.DB,
+    rateLimiter: proxy.env.PROBE_RATE_LIMITER,
     executeMigrationFile: () => {
       wranglerD1(persistTo, ["execute", "DB", "--file", MIGRATION, "--yes"]);
     },
