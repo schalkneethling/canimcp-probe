@@ -55,6 +55,12 @@ Feature: A developer deletes their own rows without signing in
     Then the response is 429
     And nothing is deleted
 
+  # Test: test/forget.test.ts, "still deletes for an address whose MCP requests are over the limit"
+  Scenario: A busy MCP client does not block a deletion
+    Given an address whose MCP requests are answered with 429
+    When it posts a stored observation id to /forget
+    Then the response is 204
+
   # Test: test/forget.test.ts, "deletes nothing while the limiter is failing, because no cap bounds deletions"
   Scenario: A failing rate limiter stops deletions
     Given a limiter that throws

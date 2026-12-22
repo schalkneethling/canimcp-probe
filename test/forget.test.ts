@@ -163,8 +163,27 @@ describe("POST /forget", () => {
     expect(response.headers.get("retry-after")).toBe("60");
     expect(await response.json()).toEqual({ error: "Too many requests" });
     // Never keyed on the label: that would let anyone block its owner's deletion.
-    expect(keys).toEqual(["ip:203.0.113.77"]);
+    expect(keys).toEqual(["forget:ip:203.0.113.77"]);
     expect(harness.store.rows()).toHaveLength(1);
+  });
+
+  it("still deletes for an address whose MCP requests are over the limit", async () => {
+    const counts = new Map<string, number>();
+    const harness = createHarness({
+      limiterFor: () => ({
+        allows: async (key) => {
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+          return (counts.get(key) ?? 0) <= 1;
+        },
+      }),
+    });
+    await (await harness.serve(describeObservationCall())).text();
+    await harness.settle();
+    expect((await harness.serve(describeObservationCall())).status).toBe(429);
+
+    const response = await harness.serve(forget({ observation_id: idOf(harness, 0) }));
+
+    expect(response.status).toBe(204);
   });
 
   it("deletes nothing while the limiter is failing, because no cap bounds deletions", async () => {

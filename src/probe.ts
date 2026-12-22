@@ -87,9 +87,7 @@ export function createProbe({
         limiterFor(env),
         request.headers,
         route?.label ?? null,
-        // The daily caps still bound what an MCP request can store. Nothing
-        // else bounds how many labels a client can try to delete.
-        forgetting ? "refuse" : "serve",
+        forgetting,
       );
       if (refusal !== null) {
         // No row: a limited client gets nothing stored, whatever it sent.
@@ -336,23 +334,29 @@ type Refusal = { status: number; code: number; message: string; headers?: Record
  * to the limiter and dropped: it is never stored, logged or put in a response
  * (pilot spec, section 4).
  *
+ * /forget has its own counter for each address, so a client that is over the
+ * limit on the MCP paths does not block its developer's deletion.
+ *
  * A missing binding is a configuration error, so the probe refuses every
- * request rather than run with no rate limit. A limiter that fails on one
- * request follows `whenFailing`, and only the error's name is logged, as its
+ * request rather than run with no rate limit. When the limiter fails on one
+ * request, an MCP request is served, because the daily caps still bound what
+ * it can store, and a deletion is refused, because nothing else bounds how
+ * many labels a client can try. Only the error's name is logged, as its
  * message could hold the key.
  */
 async function refusalOf(
   limiter: RateLimiter | null,
   headers: Headers,
   label: string | null,
-  whenFailing: "serve" | "refuse",
+  forgetting: boolean,
 ): Promise<Refusal | null> {
   if (limiter === null) {
     console.warn(JSON.stringify({ configError: "PROBE_RATE_LIMITER" }));
     return { status: 500, code: -32603, message: "Internal error" };
   }
   // Cloudflare sets CF-Connecting-IP on every request it passes to a Worker.
-  const keys = [addressKeyOf(headers.get("cf-connecting-ip"))];
+  const addressKey = addressKeyOf(headers.get("cf-connecting-ip"));
+  const keys = [forgetting ? `forget:${addressKey}` : addressKey];
   if (label !== null) keys.push(`label:${label}`);
   const retryAfter = { "retry-after": "60" };
   try {
@@ -361,7 +365,7 @@ async function refusalOf(
     return { status: 429, code: -32000, message: "Too many requests", headers: retryAfter };
   } catch (error) {
     console.warn(JSON.stringify({ rateLimitError: (error as Error)?.name ?? "unknown" }));
-    if (whenFailing === "serve") return null;
+    if (!forgetting) return null;
     return { status: 503, code: -32000, message: "Try again later", headers: retryAfter };
   }
 }
