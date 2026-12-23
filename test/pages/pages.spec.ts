@@ -162,7 +162,10 @@ test("the privacy notice states retention, backups and publication truthfully", 
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
   );
   // The global count survives either deletion, and it can hold a deleted row's id.
-  await expect(main).toContainText(/After\s+either\s+deletion,\s+a\s+daily\s+count\s+can\s+hold/);
+  await expect(main).toContainText(
+    /After\s+either\s+deletion,\s+a\s+daily\s+count\s+can\s+hold\s+the\s+id\s+of\s+a\s+deleted\s+observation\s+until\s+the\s+first\s+purge\s+after\s+that\s+count's\s+day\s+ends/,
+  );
+  await expect(main).toContainText(/can\s+stay\s+for\s+up\s+to\s+a\s+day\s+longer/);
   await expect(main).toContainText(/404\s+means\s+no\s+observation\s+matched/);
   // GDPR Article 21(4): the right to object is presented apart from the others.
   await expect(page.getByRole("heading", { name: "Your right to object" })).toBeVisible();

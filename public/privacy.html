@@ -173,8 +173,9 @@
       <section>
         <h2>How long it is kept</h2>
         <p>
-          A purge runs once a day and deletes every observation that is more than 90 days old. It
-          also deletes the daily counts from earlier days (in UTC).
+          A purge runs once a day and deletes every observation that is more than 90 days old.
+          Because it runs daily, an observation can stay for up to a day longer than that, or until
+          the next purge that succeeds. It also deletes the daily counts from earlier days (in UTC).
         </p>
         <p>
           The database keeps a backup history. With Cloudflare D1 Time Travel, the operator can
