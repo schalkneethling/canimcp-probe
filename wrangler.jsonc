@@ -69,11 +69,12 @@
   // the shape ADR-0001 section 10 verified. 100 requests a minute for one IP
   // address, and separately for one reporter label. Limits are approximate
   // and counted per Cloudflare location. `namespace_id` must be unique to the
-  // account; check that no other rate limiter on it uses 1001 before deploying.
+  // account, or two Workers share their counts. Checked on 2026-12-23: 1001 was
+  // taken, and no Worker on the account used this one.
   "ratelimits": [
     {
       "name": "PROBE_RATE_LIMITER",
-      "namespace_id": "1001",
+      "namespace_id": "581204731",
       "simple": { "limit": 100, "period": 60 },
     },
   ],
