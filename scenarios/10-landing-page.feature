@@ -3,9 +3,8 @@
 # There is no Cucumber runner. Each scenario names the test that checks it, in
 # test/pages/pages.spec.ts, which runs in a browser against `wrangler dev`.
 #
-# Two details differ from the issue. It says "token" where the project says
-# "reporter label", and it gives the D1 Time Travel window as 7 days, which is
-# the Workers Free figure: the probe runs on Workers Paid, where it is 30.
+# The issue says "token" where the project says "reporter label". The 30-day
+# D1 Time Travel window is the Workers Paid figure; on Workers Free it is 7.
 
 Feature: A developer can add the probe, and see what it keeps, from its pages alone
 
