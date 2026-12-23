@@ -279,6 +279,8 @@ Each snippet was checked against the page named under it, read on 2026-11-12, an
 }
 ```
 
+**Correction, 2026-12-23 (issue #11).** This snippet is not enough. On a deployed Worker with these settings, every stored `console` line also carried the request's URL, which can hold a reporter label. The probe therefore stores no logs (`"enabled": false`). [`docs/runbook.md`](../runbook.md) records the check.
+
 The fallback environment `with-invocation-logs` in the same file turns invocation logs on, for owner-run step 4b only.
 
 ### 11. D1 rows written, and the daily cap
@@ -387,7 +389,7 @@ The local `meta` has only `duration`, even for an `INSERT`. The `--remote` shape
 7. `originValidationResponse` takes lowercase hostnames without scheme or port, plus `<scheme>://*` for non-web schemes only (`index.mjs` lines 1582-1596). There is no wildcard for websites.
 8. A probe-minted `Mcp-Session-Id` is tolerated on the stateless legacy leg and visible to tools through `ctx.http.req`. Mint it only on a real `InitializeResult`.
 9. No compatibility flag is needed with SDK 2.3.1 on a current compatibility date.
-10. Keep invocation logs off, and log nothing a client supplied, including SDK error messages.
+10. Keep stored logs off, not only invocation logs (corrected 2026-12-23, evidence 10), and log nothing a client supplied, including SDK error messages.
 
 ### Confirmed on remote D1 by owner-run step 5
 

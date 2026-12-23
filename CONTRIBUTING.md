@@ -69,9 +69,11 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
   which a test keeps in step with `docs/pilot-spec.md`.
 - `public/` holds the landing page and the privacy notice, served as static assets. When
   `src/privacy-lists.json` changes, change the lists on both pages too: `test/pages/` fails until
-  they match. The pages use `https://probe.example` until issue #11 chooses the real domain.
+  they match. The pages state the address in `wrangler.jsonc`, and `test/deployment.test.ts` keeps
+  the two in step.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
+- `docs/runbook.md` says how the probe is deployed, and how to read its live logs.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.
 - `scenarios/` holds each issue's acceptance criteria as Cucumber scenarios.
 - `spikes/` holds frozen spike code, kept as evidence for the decision records. The root checks
