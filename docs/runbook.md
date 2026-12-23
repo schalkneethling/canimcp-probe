@@ -28,9 +28,19 @@ deploying anything.
 3. Check that no other Worker on the account uses the rate limiter `namespace_id` in
    `wrangler.jsonc`.
 
-4. Deploy with a new `SESSION_ID_KEY`. The first deployment must carry the secret, because
+4. Before the probe is public, turn off Browser Integrity Check for the probe. It refuses requests
+   with some user agents, such as the default of Python's urllib, before the probe sees them. In the
+   Cloudflare dashboard, open the `browser-compat.dev` zone, then **Rules**, and create a
+   configuration rule: hostname equals `canimcp-probe.browser-compat.dev`, Browser Integrity Check
+   off.
+
+   Then check that **Bot Fight Mode** is off for the zone. It can challenge MCP clients, it sets a
+   cookie although the privacy notice says there are none, and no rule can exempt one hostname.
+
+5. Deploy with a new `SESSION_ID_KEY`. The first deployment must carry the secret, because
    Cloudflare cannot store a secret for a Worker that does not exist yet. This also creates the DNS
-   record and the certificate.
+   record and the certificate, and the probe is public from here on. The output must list
+   `schedule: 17 3 * * *`, the daily purge.
 
    ```bash
    SECRETS="$(mktemp)"
@@ -39,18 +49,10 @@ deploying anything.
    rm "$SECRETS"
    ```
 
-5. Turn off Browser Integrity Check for the probe. It refuses requests with some user agents, such as
-   the default of Python's urllib, before the probe sees them. In the Cloudflare dashboard, open the
-   `browser-compat.dev` zone, then **Rules**, and create a configuration rule: hostname equals
-   `canimcp-probe.browser-compat.dev`, Browser Integrity Check off.
-
-   Then check that **Bot Fight Mode** is off for the zone. It can challenge MCP clients, it sets a
-   cookie although the privacy notice says there are none, and no rule can exempt one hostname.
-
 6. Check the result:
 
    ```bash
-   # 200. A 403 with "error code: 1010" means step 5 has not taken effect.
+   # 200. A 403 with "error code: 1010" means step 4 has not taken effect.
    curl -s -o /dev/null -w '%{http_code}\n' -A 'Python-urllib/3.12' https://canimcp-probe.browser-compat.dev/privacy
    # No output: Cloudflare adds nothing, such as an analytics script, to the page.
    curl -s https://canimcp-probe.browser-compat.dev/privacy | diff - public/privacy.html
@@ -79,6 +81,13 @@ Every push to `main` runs `.github/workflows/deploy.yml`:
 2. It deploys the Worker. If `SESSION_ID_KEY` is missing, this fails and the old Worker keeps running.
    Wrangler attaches the domain and the purge schedule after the upload, so if one of those fails,
    the workflow is red but the **new Worker is already live**. Read the log to see which case it is.
+
+If the log of a red run does not list `schedule: 17 3 * * *`, the probe may be storing rows that
+nothing deletes. Apply the domain and the schedule again, without a new version of the Worker:
+
+```bash
+pnpm exec wrangler triggers deploy
+```
 
 In CI, wrangler takes over the hostname without asking if another Worker or DNS record uses it.
 
@@ -124,7 +133,8 @@ address. Do not save it.
 Cloudflare keeps other records that this setting does not affect. **Security Analytics** and
 **Security Events** for the `browser-compat.dev` zone hold sampled requests with IP address, URL and
 user agent for up to 31 days. The privacy notice promises to use them only to investigate abuse or a
-fault, and never to link a label or an observation to an address.
+fault, and never to link a label or an observation to an address. A label is also all `/forget`
+needs to delete that reporter's rows, so do not give anyone else access to these records.
 
 ### The check behind this
 
@@ -168,6 +178,6 @@ query, and the `curl` user agent check, which returned 403 on `workers.dev`.
 
 The oldest-row query was run against a local database only.
 
-Not run yet, because they need the production deployment: the configuration rule, the `diff` and cookie checks,
-`gh secret set`, `deployments list`, `rollback`, `secret put` and `deploy.yml` itself. Whoever does
-the first deployment updates this section.
+Not run yet, because they need the production deployment: the configuration rule, the `diff` and
+cookie checks, `gh secret set`, `deployments list`, `rollback`, `secret put`, `triggers deploy` and
+`deploy.yml` itself. Whoever does the first deployment updates this section.
