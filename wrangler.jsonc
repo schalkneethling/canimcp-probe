@@ -10,6 +10,16 @@
   "compatibility_date": "2026-11-10",
   // Deliberately empty: the spike found that the SDK needs no flag.
   "compatibility_flags": [],
+  // The landing page and the privacy notice (issue #10), in the block shape
+  // ADR-0001 section 10 verified, without the binding, which no code reads. A
+  // path with no asset goes to the Worker, and the paths listed go there
+  // first, so a file in public/ can never shadow an endpoint.
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/mcp", "/mcp/*", "/forget"],
+  },
   "vars": {
     // The browser Origins the probe accepts, as lowercase hostnames with no
     // scheme or port (ADR-0001, evidence 6). A request with no Origin, which is

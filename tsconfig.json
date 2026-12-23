@@ -23,5 +23,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "test", "vite.config.ts", "worker-configuration.d.ts"]
+  "include": ["src", "test", "vite.config.ts", "playwright.config.ts", "worker-configuration.d.ts"]
 }

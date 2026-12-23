@@ -38,6 +38,11 @@ jobs:
       # recipe adds (Stylelint, HTML Validate, Knip) and the Varlock schema check.
       - run: vp run quality
 
+      # The landing page and the privacy notice in a real browser, with axe,
+      # against `wrangler dev`.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: vp run test:pages
+
   zizmor:
     name: Workflow security (zizmor)
     runs-on: ubuntu-latest
