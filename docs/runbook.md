@@ -26,7 +26,7 @@ deploying anything.
    ```
 
 3. Check that no other Worker on the account uses the rate limiter `namespace_id` in
-   `wrangler.jsonc`.
+   `wrangler.jsonc`, or the two share their counts.
 
 4. Before the probe is public, turn off Browser Integrity Check for the probe. It refuses requests
    with some user agents, such as the default of Python's urllib, before the probe sees them. In the
@@ -54,8 +54,9 @@ deploying anything.
    ```bash
    # 200. A 403 with "error code: 1010" means step 4 has not taken effect.
    curl -s -o /dev/null -w '%{http_code}\n' -A 'Python-urllib/3.12' https://canimcp-probe.browser-compat.dev/privacy
-   # No output: Cloudflare adds nothing, such as an analytics script, to the page.
-   curl -s https://canimcp-probe.browser-compat.dev/privacy | diff - public/privacy.html
+   # No output: Cloudflare adds nothing to the page. It adds its Web Analytics script only for
+   # browsers, so this sends a browser's user agent.
+   curl -s -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' -H 'Accept: text/html' https://canimcp-probe.browser-compat.dev/privacy | diff - public/privacy.html
    # No output: no cookies.
    curl -sI https://canimcp-probe.browser-compat.dev/privacy | grep -i set-cookie
    ```
@@ -176,8 +177,9 @@ Run on 2026-12-23 with wrangler 4.172.1 against the scratch Worker and database:
 `d1 migrations apply`, `deploy --secrets-file` (with a JSON file), `tail`, `d1 execute` with the cap
 query, and the `curl` user agent check, which returned 403 on `workers.dev`.
 
-The oldest-row query was run against a local database only.
+Run on 2026-12-23 for the first production deployment: every command under "First deployment",
+`deployments list` and the oldest-row query. One test observation was stored and then deleted with
+`/forget`. The owner created the configuration rule and the GitHub secrets.
 
-Not run yet, because they need the production deployment: the configuration rule, the `diff` and
-cookie checks, `gh secret set`, `deployments list`, `rollback`, `secret put`, `triggers deploy` and
-`deploy.yml` itself. Whoever does the first deployment updates this section.
+Not run yet: `rollback`, `secret put`, `triggers deploy` and `deploy.yml` itself. Whoever runs one
+first updates this section.
