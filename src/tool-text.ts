@@ -6,6 +6,7 @@ import type {
   StoredString,
   TruncatedCapabilities,
 } from "./observation.ts";
+import { forgetCommand } from "./forget.ts";
 import type { EncounterView } from "./encounter.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
 
@@ -20,7 +21,7 @@ export type RowStorage = "stored" | "failed" | "capped" | "after-reply";
 
 /** What the tool text needs besides the request itself. */
 export type ToolTextContext = {
-  /** Where a developer sends a deletion request. */
+  /** Where a developer sends a deletion request (forget.ts). */
   forgetUrl: string;
   /** How many days the probe keeps a row (`RETENTION_DAYS`). */
   retentionDays: number;
@@ -65,10 +66,7 @@ export function describeObservation(
       ? [["Stored", "no (daily cap)"] satisfies [string, string]]
       : ([
           ["Retention", RETENTION_TEXT[storage](retentionDays)],
-          [
-            "Delete this observation",
-            `POST {"observation_id": "${observed.observationId}"} to ${forgetUrl}`,
-          ],
+          ["Delete this observation", forgetCommand(forgetUrl, observed.observationId)],
         ] satisfies [string, string][])),
     ["Never recorded", privacyLists.neverRecorded.join("; ")],
   ];
@@ -85,7 +83,7 @@ const RETENTION_TEXT: Record<Exclude<RowStorage, "capped">, (days: number) => st
   failed: (days) =>
     `the probe could not confirm that it stored this observation; if it did, it deletes it after ${days} days`,
   "after-reply": (days) =>
-    `the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after ${days} days`,
+    `the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after ${days} days. If the command below answers 404, run it again after a few seconds`,
 };
 
 const SESSION_ID_TEXT: Record<SessionIdFact, string> = {

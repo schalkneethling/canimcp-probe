@@ -265,7 +265,7 @@ describe("the D1 store behind the probe", () => {
       "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
     // A rejected write may still have committed, so the deletion command stays.
-    expect(lines.some((line) => line.startsWith("Delete this observation: POST"))).toBe(true);
+    expect(lines.some((line) => line.startsWith("Delete this observation: curl"))).toBe(true);
     expect(await exportedRows()).toHaveLength(0);
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
     warn.mockRestore();

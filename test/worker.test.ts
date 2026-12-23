@@ -61,7 +61,7 @@ describe("describe_observation", () => {
     });
     expect(lines).toContain(`Observation id: ${row?.observationId}`);
     expect(lines).toContain(
-      `Delete this observation: POST {"observation_id": "${row?.observationId}"} to https://probe.example.test/forget`,
+      `Delete this observation: curl -i 'https://probe.example.test/forget' -H 'Content-Type: application/json' -d '{"observation_id":"${row?.observationId}"}'`,
     );
     expect(message.result.structuredContent).toMatchObject({
       observationId: row?.observationId,

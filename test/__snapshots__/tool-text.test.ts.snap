@@ -20,7 +20,7 @@ Origin: absent
 Reporter label: my_label-01
 Shape id: 0123456789abcdef
 Retention: the probe stored this observation, and deletes it after 90 days
-Delete this observation: POST {"observation_id": "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"} to https://probe.example.test/forget
+Delete this observation: curl -i 'https://probe.example.test/forget' -H 'Content-Type: application/json' -d '{"observation_id":"6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"}'
 Never recorded: IP address, or any hash of it; User-Agent; Authorization and Cookie headers; the Mcp-Name value, because it can be a resource URI; the Origin value; a session id the probe did not mint; tool arguments, or any other part of a request body beyond the declarations above"
 `;
 
@@ -52,6 +52,6 @@ Origin: absent
 Reporter label: my_label-01
 Shape id: 0123456789abcdef
 Retention: the probe stored this observation, and deletes it after 90 days
-Delete this observation: POST {"observation_id": "6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"} to https://probe.example.test/forget
+Delete this observation: curl -i 'https://probe.example.test/forget' -H 'Content-Type: application/json' -d '{"observation_id":"6f1c2b9e-3d4a-4e5f-8a7b-0c1d2e3f4a5b"}'
 Never recorded: IP address, or any hash of it; User-Agent; Authorization and Cookie headers; the Mcp-Name value, because it can be a resource URI; the Origin value; a session id the probe did not mint; tool arguments, or any other part of a request body beyond the declarations above"
 `;

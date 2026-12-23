@@ -7,6 +7,7 @@ import {
 import { classificationOf, eraOf } from "./classification.ts";
 import { jsonRpcError, preflightResponse, routeOf, withCors } from "./edge.ts";
 import { encounterViewOf, type EncounterView } from "./encounter.ts";
+import { answerForget, FORGET_PATH, forgetError } from "./forget.ts";
 import { headerFactsOf } from "./header-facts.ts";
 import { addressKeyOf, GLOBAL_CAP_ALERT, rateLimiterOf, type RateLimiter } from "./limits.ts";
 import { acceptPreference, declarationsOf, shapeIdOf } from "./normalise.ts";
@@ -73,7 +74,8 @@ export function createProbe({
       const receivedAt = now().toISOString();
       const url = new URL(request.url);
       const route = routeOf(url.pathname);
-      if (route === null) return jsonRpcError(404, -32601, "Method not found");
+      const forgetting = url.pathname === FORGET_PATH;
+      if (route === null && !forgetting) return jsonRpcError(404, -32601, "Method not found");
       const store = storeFor(env);
 
       const httpMethod = request.method.toUpperCase();
@@ -81,19 +83,24 @@ export function createProbe({
       const originPresent = originHeader !== null && originHeader !== "";
       const originAllowed = validateOriginHeader(originHeader, allowedHostnames(env)).ok;
       const corsOrigin = originPresent && originAllowed ? originHeader : null;
-      const limiter = limiterFor(env);
-      if (limiter === null) {
-        // A missing binding is a configuration error, so the probe refuses
-        // every request rather than run with no rate limit.
-        console.warn(JSON.stringify({ configError: "PROBE_RATE_LIMITER" }));
-        return withCors(jsonRpcError(500, -32603, "Internal error"), corsOrigin);
-      }
-      if (!(await rateLimitAllows(limiter, request.headers, route.label))) {
+      const refusal = await refusalOf(
+        limiterFor(env),
+        request.headers,
+        route?.label ?? null,
+        forgetting,
+      );
+      if (refusal !== null) {
         // No row: a limited client gets nothing stored, whatever it sent.
-        return withCors(
-          jsonRpcError(429, -32000, "Too many requests", { "retry-after": "60" }),
-          corsOrigin,
-        );
+        const { status, code, message, headers } = refusal;
+        return forgetting
+          ? forgetError(status, message, headers)
+          : withCors(jsonRpcError(status, code, message, headers), corsOrigin);
+      }
+      if (route === null) {
+        // /forget: no row, no CORS headers, and the same Origin rule as the MCP
+        // paths, so a page cannot spend its visitors' addresses on guessing labels.
+        if (!originAllowed) return forgetError(403, "Origin not allowed");
+        return answerForget(request, store);
       }
       // Imported only when a request is observed, so OPTIONS and a rejected
       // Origin cost no key import or signature check.
@@ -244,7 +251,7 @@ export function createProbe({
       try {
         const encounter = await encounterFor(observed);
         const handler = createHandler(observed, {
-          forgetUrl: `${url.origin}/forget`,
+          forgetUrl: `${url.origin}${FORGET_PATH}`,
           retentionDays: retentionDaysOf(env.RETENTION_DAYS),
           encounter,
           storeRow,
@@ -316,30 +323,50 @@ async function encounterView(
   return encounterViewOf(observed, rows);
 }
 
+/** Why a request goes no further than the rate limiter, for either kind of route to answer. */
+type Refusal = { status: number; code: number; message: string; headers?: Record<string, string> };
+
 /**
- * Whether the rate limiter lets the request through. It is keyed on the
- * connecting IP address and, separately, on the reporter label, so neither
- * new labels from one address nor one label from many addresses get past it.
- * The address is read here, handed to the limiter and dropped: it is never
- * stored, logged or put in a response (pilot spec, section 4). A limiter that
- * fails lets the request through, because the daily caps still bound what is
- * stored, and only the error's name is logged, as its message could hold the
- * key.
+ * The refusal for a request the rate limiter stops, or `null` when it may go
+ * on. The limiter is keyed on the connecting IP address and, separately, on
+ * the reporter label in the path, so neither new labels from one address nor
+ * one label from many addresses get past it. The address is read here, handed
+ * to the limiter and dropped: it is never stored, logged or put in a response
+ * (pilot spec, section 4).
+ *
+ * /forget has its own counter for each address, so a client that is over the
+ * limit on the MCP paths does not block its developer's deletion.
+ *
+ * A missing binding is a configuration error, so the probe refuses every
+ * request rather than run with no rate limit. When the limiter fails on one
+ * request, an MCP request is served, because the daily caps still bound what
+ * it can store, and a deletion is refused, because nothing else bounds how
+ * many labels a client can try. Only the error's name is logged, as its
+ * message could hold the key.
  */
-async function rateLimitAllows(
-  limiter: RateLimiter,
+async function refusalOf(
+  limiter: RateLimiter | null,
   headers: Headers,
   label: string | null,
-): Promise<boolean> {
+  forgetting: boolean,
+): Promise<Refusal | null> {
+  if (limiter === null) {
+    console.warn(JSON.stringify({ configError: "PROBE_RATE_LIMITER" }));
+    return { status: 500, code: -32603, message: "Internal error" };
+  }
   // Cloudflare sets CF-Connecting-IP on every request it passes to a Worker.
-  const keys = [addressKeyOf(headers.get("cf-connecting-ip"))];
+  const addressKey = addressKeyOf(headers.get("cf-connecting-ip"));
+  const keys = [forgetting ? `forget:${addressKey}` : addressKey];
   if (label !== null) keys.push(`label:${label}`);
+  const retryAfter = { "retry-after": "60" };
   try {
     const allowed = await Promise.all(keys.map((key) => limiter.allows(key)));
-    return allowed.every(Boolean);
+    if (allowed.every(Boolean)) return null;
+    return { status: 429, code: -32000, message: "Too many requests", headers: retryAfter };
   } catch (error) {
     console.warn(JSON.stringify({ rateLimitError: (error as Error)?.name ?? "unknown" }));
-    return true;
+    if (!forgetting) return null;
+    return { status: 503, code: -32000, message: "Try again later", headers: retryAfter };
   }
 }
 

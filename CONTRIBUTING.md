@@ -56,9 +56,9 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
 ## Where things live
 
 - `src/` holds the Worker. `src/probe.ts` is the HTTP edge, `src/d1-store.ts` writes the rows,
-  `src/limits.ts` holds the rate limiter and the daily caps, and `src/privacy-lists.json` is the
-  recorded and never-recorded lists from the pilot spec, which a test keeps in step with
-  `docs/pilot-spec.md`.
+  `src/limits.ts` holds the rate limiter and the daily caps, `src/forget.ts` answers `/forget`,
+  and `src/privacy-lists.json` is the recorded and never-recorded lists from the pilot spec,
+  which a test keeps in step with `docs/pilot-spec.md`.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.

@@ -17,8 +17,9 @@ export const LABEL_DAILY_CAP = 500;
  * and when the daily purge deletes it, which D1 also counts as rows written.
  * At steady state a day's purge deletes about as many rows as a day stores,
  * so 7,000 rows at 7 + 7 rows each write at most 98,000 of the free plan's
- * 100,000 a day. /forget (issue #9) deletes rows early, which moves their
- * purge cost rather than adding to it.
+ * 100,000 a day. That does not count /forget, which moves a row's purge cost
+ * to the day it is forgotten: forgetting many rows at once can take that day
+ * over 100,000.
  */
 export const GLOBAL_DAILY_CAP = 7_000;
 
