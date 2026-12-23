@@ -8,8 +8,9 @@ as evidence, as proposed in [blues/canimcp#32](https://github.com/blues/canimcp/
 
 ## Status
 
-The probe serves both protocol eras and stores its rows in D1, but it is not deployed yet: rate
-limits, self-service deletion and deployment come first.
+The probe serves both protocol eras, stores its rows in D1, limits how much it stores and lets
+developers delete their own rows. The landing page and the privacy notice are in `public/`. It is
+not deployed yet.
 
 - [`docs/pilot-spec.md`](docs/pilot-spec.md): the pilot spec for blues/canimcp#32.
 - [`docs/adr/`](docs/adr/): decision records, starting with the SDK strategy (ADR-0001).

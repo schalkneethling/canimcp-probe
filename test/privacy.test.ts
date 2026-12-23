@@ -102,6 +102,13 @@ describe("pilot spec lists", () => {
     expect(privacyLists.recordedRules).toEqual(rules);
   });
 
+  it("states the types-only rule and never says capabilities are stored verbatim", () => {
+    expect(JSON.stringify(privacyLists)).not.toMatch(/verbatim/i);
+    expect(privacyLists.recordedRules.join(" ")).toContain(
+      "every value is replaced by its JSON type name",
+    );
+  });
+
   it("never records what the pilot spec says is never recorded, item for item", () => {
     const [title, ...lines] = specBlock("### What is never recorded");
     expect(title).toBe("Never recorded:");

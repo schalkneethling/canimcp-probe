@@ -1,3 +1,4 @@
+import { dayOf } from "./limits.ts";
 import type { ObservationStore } from "./store.ts";
 
 /** How long rows are kept when `RETENTION_DAYS` is not usable (pilot spec, section 6). */
@@ -33,9 +34,10 @@ export function isRetentionDays(value: unknown): value is number {
 }
 
 /**
- * Deletes every row received more than `retentionDays` before `now`, and logs
- * one line with the count and nothing from any row. A row received exactly
- * at the cutoff is kept.
+ * Deletes every row received more than `retentionDays` before `now`, and the
+ * daily counts of every UTC day before `now`'s, which the caps no longer
+ * need. Logs one line with both counts and nothing from any row. A row
+ * received exactly at the cutoff is kept. Resolves to the rows deleted.
  */
 export async function purgeExpired(
   store: ObservationStore,
@@ -44,6 +46,7 @@ export async function purgeExpired(
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - retentionDays * DAY_MS).toISOString();
   const purged = await store.purgeBefore(cutoff);
-  console.log(JSON.stringify({ purged }));
+  const countsPurged = await store.purgeCountsBefore(dayOf(now.toISOString()));
+  console.log(JSON.stringify({ purged, countsPurged }));
   return purged;
 }

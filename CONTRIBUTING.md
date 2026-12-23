@@ -17,6 +17,14 @@ vp run quality
 `worker-configuration.d.ts`. `vp run quality` runs `vp check` (format, lint, and type check),
 `vp test`, Stylelint, HTML Validate, Knip, and the Varlock schema check. CI runs the same command.
 
+The landing page and the privacy notice have their own browser tests, which also run axe. CI runs
+them after `vp run quality`. Install the browser once, then run them:
+
+```bash
+pnpm exec playwright install chromium
+vp run test:pages
+```
+
 ## Run the probe locally
 
 The probe signs the `Mcp-Session-Id` values it mints with the `SESSION_ID_KEY` secret. Locally,
@@ -56,8 +64,12 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
 ## Where things live
 
 - `src/` holds the Worker. `src/probe.ts` is the HTTP edge, `src/d1-store.ts` writes the rows,
+  `src/limits.ts` holds the rate limiter and the daily caps, `src/forget.ts` answers `/forget`,
   and `src/privacy-lists.json` is the recorded and never-recorded lists from the pilot spec,
   which a test keeps in step with `docs/pilot-spec.md`.
+- `public/` holds the landing page and the privacy notice, served as static assets. When
+  `src/privacy-lists.json` changes, change the lists on both pages too: `test/pages/` fails until
+  they match. The pages use `https://probe.example` until issue #11 chooses the real domain.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.

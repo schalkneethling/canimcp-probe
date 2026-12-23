@@ -1,3 +1,4 @@
+import { DAILY_CAPS, type DailyCaps } from "../src/limits.ts";
 import {
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
@@ -20,12 +21,15 @@ export const SESSION_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796
  */
 export function createHarness({
   store: storeOverride,
+  caps = DAILY_CAPS,
   ...overrides
 }: Partial<ProbeDependencies> & {
   /** Store methods that replace the in-memory store's own, as a failing store would. */
   store?: Partial<ObservationStore>;
+  /** The daily caps the in-memory store enforces. */
+  caps?: DailyCaps;
 } = {}) {
-  const store = createInMemoryStore();
+  const store = createInMemoryStore(caps);
   const pending: Promise<unknown>[] = [];
   let handlerCalls = 0;
   const probe = createProbe({
@@ -35,7 +39,13 @@ export function createHarness({
       add: (row) => (storeOverride?.add ?? store.add)(row),
       getEncounter: (id) => (storeOverride?.getEncounter ?? store.getEncounter)(id),
       purgeBefore: (cutoff) => (storeOverride?.purgeBefore ?? store.purgeBefore)(cutoff),
+      purgeCountsBefore: (day) =>
+        (storeOverride?.purgeCountsBefore ?? store.purgeCountsBefore)(day),
+      forgetObservation: (id) => (storeOverride?.forgetObservation ?? store.forgetObservation)(id),
+      forgetLabel: (label) => (storeOverride?.forgetLabel ?? store.forgetLabel)(label),
     }),
+    // Every request is allowed unless a test passes its own limiter.
+    limiterFor: () => ({ allows: async () => true }),
     createHandler: (observation, context) => {
       handlerCalls += 1;
       return createSdkHandler(observation, context);

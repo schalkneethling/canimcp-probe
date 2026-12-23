@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createD1Store } from "../src/d1-store.ts";
+import {
+  FREE_PLAN_DAILY_ROWS_WRITTEN,
+  GLOBAL_DAILY_CAP,
+  ROWS_WRITTEN_TO_PURGE,
+  ROWS_WRITTEN_TO_STORE,
+} from "../src/limits.ts";
 import worker from "../src/worker.ts";
 import {
   ALLOWED_HOSTNAMES,
@@ -22,7 +28,10 @@ afterAll(async () => {
   await d1.dispose();
 });
 beforeEach(async () => {
-  await d1.db.prepare("DELETE FROM observations").run();
+  await d1.db.batch([
+    d1.db.prepare("DELETE FROM observations"),
+    d1.db.prepare("DELETE FROM daily_counts"),
+  ]);
 });
 
 /** Every stored row as D1 returns it, as an export would read it. */
@@ -93,7 +102,7 @@ describe("the D1 store behind the probe", () => {
     expect(rows.map((row) => row.method)).toEqual(["initialize", "tools/call"]);
   });
 
-  it("issues exactly one INSERT and no UPDATE for each request, on every write path", async () => {
+  it("inserts each observation once and never updates one, on every write path", async () => {
     const statements: string[] = [];
     const spied = new Proxy(d1.db, {
       get(target, property, receiver) {
@@ -123,11 +132,74 @@ describe("the D1 store behind the probe", () => {
       await harness.settle();
     }
 
-    const writes = statements.filter((sql) => !/^\s*SELECT\b/i.test(sql));
-    expect(writes).toHaveLength(4);
-    for (const sql of writes) expect(sql).toMatch(/^\s*INSERT INTO observations\b/);
-    expect(statements.some((sql) => /\bUPDATE\b/i.test(sql))).toBe(false);
+    // The daily counts beside the rows are updated as rows are stored
+    // (migrations/0002_daily_counts.sql); the observations rows never are.
+    const writes = statements.filter((sql) => /\bobservations\b/.test(sql));
+    expect(writes.filter((sql) => !/^\s*SELECT \* FROM observations\b/.test(sql))).toEqual(
+      Array.from({ length: 4 }, () => expect.stringMatching(/^\s*INSERT INTO observations\b/)),
+    );
+    expect(statements.some((sql) => /\bUPDATE\s+observations\b/i.test(sql))).toBe(false);
     expect(await exportedRows()).toHaveLength(4);
+  });
+
+  it("writes no more D1 rows per stored request, stored and later purged, than the free plan allows at the global cap", async () => {
+    let rowsWritten = 0;
+    const count = (result: D1Result) => {
+      rowsWritten += result.meta.rows_written;
+      return result;
+    };
+    // A statement whose run() adds to the count, for the purges.
+    const measuredStatement = (statement: D1PreparedStatement): D1PreparedStatement =>
+      new Proxy(statement, {
+        get(target, property) {
+          if (property === "bind") {
+            return (...values: unknown[]) => measuredStatement(target.bind(...values));
+          }
+          if (property === "run") return async () => count(await target.run());
+          const value: unknown = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    const measured = new Proxy(d1.db, {
+      get(target, property, receiver) {
+        if (property === "prepare") return (sql: string) => measuredStatement(target.prepare(sql));
+        if (property === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            const results = await target.batch(statements);
+            for (const result of results) rowsWritten += result.meta.rows_written;
+            return results;
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const harness = createHarness({ store: createD1Store(measured) });
+    // A second request of the same label and day updates both counts rather
+    // than inserting them, which is the steady state the cap is sized for.
+    const perRequest: number[] = [];
+    for (const path of ["/mcp/r/label-aaaa", "/mcp/r/label-aaaa", "/mcp"]) {
+      const before = rowsWritten;
+      await (await harness.serve(describeObservationCall({ path }))).text();
+      await harness.settle();
+      perRequest.push(rowsWritten - before);
+    }
+
+    expect(await exportedRows()).toHaveLength(3);
+    expect(Math.max(...perRequest)).toBe(ROWS_WRITTEN_TO_STORE);
+
+    // The daily purge later deletes each row and its day's counts, and D1
+    // counts a deleted row as a row written.
+    const store = createD1Store(measured);
+    const beforePurge = rowsWritten;
+    await store.purgeBefore("2999-01-01T00:00:00.000Z");
+    await store.purgeCountsBefore("2999-01-01");
+    expect(await exportedRows()).toHaveLength(0);
+    expect(rowsWritten - beforePurge).toBeLessThanOrEqual(3 * ROWS_WRITTEN_TO_PURGE);
+
+    expect(GLOBAL_DAILY_CAP * (ROWS_WRITTEN_TO_STORE + ROWS_WRITTEN_TO_PURGE)).toBeLessThanOrEqual(
+      FREE_PLAN_DAILY_ROWS_WRITTEN,
+    );
   });
 
   it("stores none of the never-recorded items, as an export of the rows would show them", async () => {
@@ -193,7 +265,7 @@ describe("the D1 store behind the probe", () => {
       "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
     // A rejected write may still have committed, so the deletion command stays.
-    expect(lines.some((line) => line.startsWith("Delete this observation: POST"))).toBe(true);
+    expect(lines.some((line) => line.startsWith("Delete this observation: curl"))).toBe(true);
     expect(await exportedRows()).toHaveLength(0);
     expect(warn.mock.calls).toEqual([[JSON.stringify({ storeError: "RangeError" })]]);
     warn.mockRestore();
@@ -204,6 +276,7 @@ describe("the Worker entry", () => {
   const env = () =>
     ({
       DB: d1.db,
+      PROBE_RATE_LIMITER: d1.rateLimiter,
       ALLOWED_ORIGIN_HOSTNAMES: ALLOWED_HOSTNAMES,
       SESSION_ID_KEY: SESSION_KEY,
       RETENTION_DAYS: 90,
@@ -223,6 +296,7 @@ describe("the Worker entry", () => {
   };
 
   it("stores a request's row in D1", async () => {
+    const warn = vi.spyOn(console, "warn");
     const { pending, ctx: context } = ctx();
     const response = await worker.fetch(describeObservationCall(), env(), context);
     const lines = await toolText(response);
@@ -234,6 +308,9 @@ describe("the Worker entry", () => {
     expect(lines).toContain(
       "Retention: the probe stored this observation, and deletes it after 90 days",
     );
+    // The Worker reached its rate limiter rather than failing open.
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("purges rows older than RETENTION_DAYS on its schedule", async () => {
@@ -257,7 +334,7 @@ describe("the Worker entry", () => {
     );
 
     expect((await exportedRows()).map((row) => row["observation_id"])).toEqual(["recent"]);
-    expect(log.mock.calls).toEqual([[JSON.stringify({ purged: 1 })]]);
+    expect(log.mock.calls).toEqual([[JSON.stringify({ purged: 1, countsPurged: 0 })]]);
     log.mockRestore();
   });
 

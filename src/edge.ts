@@ -68,6 +68,7 @@ export function withCors(response: Response, origin: string | null): Response {
 function addCorsHeaders(headers: Headers, origin: string | null): void {
   if (origin === null) return;
   headers.set("access-control-allow-origin", origin);
-  headers.set("access-control-expose-headers", "mcp-session-id");
+  // Retry-After is not a header browsers expose by default, and a 429 carries it.
+  headers.set("access-control-expose-headers", "mcp-session-id, retry-after");
   headers.append("vary", "Origin");
 }

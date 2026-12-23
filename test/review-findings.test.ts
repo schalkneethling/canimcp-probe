@@ -132,7 +132,7 @@ describe("declarations follow the SDK's route", () => {
       protocolRevision: "2026-07-28",
       clientInfo: { name: "from-envelope", version: "1", title: null },
       capabilities: { sampling: {} },
-      capabilitiesStoredAs: "verbatim",
+      capabilitiesStoredAs: "whole",
     });
   });
 

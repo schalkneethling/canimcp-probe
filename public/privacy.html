@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Privacy notice: canimcp-probe</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="What canimcp-probe records, why, for how long, and how to delete what you sent."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <p class="site-name"><a href="/">canimcp-probe</a></p>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Privacy notice</h1>
+        <p class="lead">
+          The probe stores what your MCP client declares, with a reporter label if you chose one,
+          and deletes it after 90 days. If you know an observation's id or used a label, you can
+          delete it sooner.
+        </p>
+      </section>
+
+      <section>
+        <h2>Who runs the probe</h2>
+        <p>
+          canimcp-probe is a community-run collector. Schalk Neethling operates it and decides how
+          its data is used, so Schalk is the data controller. Blues does not run it.
+        </p>
+        <p>
+          Use the contact details on
+          <a href="https://github.com/schalkneethling">Schalk's GitHub profile</a>. GitHub issues
+          are public, so never put a reporter label in one. The probe has no data protection officer
+          and no representative in the European Union.
+        </p>
+      </section>
+
+      <section>
+        <h2>What is recorded, and what is not</h2>
+        <div class="ledger">
+          <div>
+            <h3>Recorded for each observation</h3>
+            <ul class="kept" id="recorded">
+              <li>protocol revision, as sent</li>
+              <li>clientInfo name, version and title</li>
+              <li>
+                declared capabilities: values under the keys the MCP specification defines
+                (sampling, elicitation, roots, tasks) as sent, and under every other key only each
+                value's type
+              </li>
+              <li>
+                header presence and match facts (whether a header was present, and whether it
+                matched the body), never the header value
+              </li>
+              <li>the JSON-RPC method</li>
+              <li>
+                the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or
+                neither)
+              </li>
+              <li>whether an Origin header was present, and whether the probe accepted it</li>
+              <li>
+                the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe
+                negotiated
+              </li>
+              <li>the date and time the request arrived</li>
+              <li>an optional reporter label, from the endpoint path</li>
+              <li>a random observation id</li>
+              <li>
+                the session id the probe minted, used as the encounter id that joins a legacy
+                session's requests
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Never recorded</h3>
+            <ul class="struck" id="never-recorded">
+              <li>IP address, or any hash of it</li>
+              <li>User-Agent</li>
+              <li>Authorization and Cookie headers</li>
+              <li>the Mcp-Name value, because it can be a resource URI</li>
+              <li>the Origin value</li>
+              <li>a session id the probe did not mint</li>
+              <li>
+                tool arguments, or any other part of a request body beyond the declarations above
+              </li>
+            </ul>
+          </div>
+        </div>
+        <h3>Limits on what is recorded</h3>
+        <ul class="rules" id="recorded-rules">
+          <li>
+            Every stored string is capped at 200 characters, including each string under a
+            capability key the MCP specification defines. Over the cap, the stored value is
+            {"_truncated": true}.
+          </li>
+          <li>
+            Under experimental, extensions and any other capability key the MCP specification does
+            not define, every value is replaced by its JSON type name ("string", "number", "boolean"
+            or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200
+            characters is left out at every depth, because a key is free text too.
+          </li>
+          <li>
+            Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true}
+            plus the list of top-level keys and keys_complete. A key longer than 200 characters is
+            left out, keys are added in the order received until one more would take the serialized
+            value over 8 KiB, and keys_complete is false if any key was left out.
+          </li>
+        </ul>
+        <p>
+          The probe works out four more facts from the ones above and stores them too: which version
+          of the protocol rules applied, how it handled the request or why it refused it, a hash
+          that groups identical declarations, and whether the capabilities were stored whole,
+          shortened or as a type.
+        </p>
+        <p>
+          The probe also keeps a count of the rows stored each day, one for each reporter label and
+          one for everyone together, to stop anyone filling the database. A count holds the label
+          and the id of the last observation it let in.
+        </p>
+      </section>
+
+      <section>
+        <h2>What counts as personal data here</h2>
+        <p>
+          A reporter label is a persistent pseudonymous identifier. It does not name you, but it
+          links your observations to each other for as long as you use it. The label is optional.
+        </p>
+        <p>
+          The client name, version and title, the capabilities, the method and the protocol revision
+          are stored as your client sent them, within the limits above. If any of them identifies
+          you, such as a client named after you, the probe stores that too.
+        </p>
+      </section>
+
+      <section>
+        <h2>Why it is recorded, and the legal basis</h2>
+        <p>
+          The purpose is to give developers evidence of what released MCP clients support, through
+          <a href="https://github.com/blues/canimcp">canimcp</a>. The legal basis is legitimate
+          interests, Article 6(1)(f) of the General Data Protection Regulation (GDPR).
+        </p>
+        <p>
+          The interest is accurate, public information about MCP clients, which today rests mostly
+          on what vendors say. Counting separate reporters needs something that tells them apart,
+          and a random label you choose is the least intrusive way to do that. The effect on you is
+          small: the label is optional, addresses are not stored, the data is deleted on a schedule,
+          and with a label you can delete everything you sent sooner, without asking anyone.
+        </p>
+      </section>
+
+      <section>
+        <h2>Who else handles the data</h2>
+        <p>
+          Cloudflare hosts the probe and its database, as a processor. To deliver a request,
+          Cloudflare sees its connection details, such as your IP address and the URL, which
+          includes your reporter label if you use one. Its rate limiter also keeps a short-lived
+          count for your address and your label. The probe does not store the address.
+        </p>
+        <p>
+          Cloudflare works worldwide, so data can be handled outside your country, including in the
+          United States. Its
+          <a href="https://www.cloudflare.com/cloudflare-customer-dpa/">data processing addendum</a>
+          covers those transfers with the EU-US Data Privacy Framework and the European Commission's
+          standard contractual clauses.
+        </p>
+        <p>These pages set no cookies and use no analytics.</p>
+      </section>
+
+      <section>
+        <h2>How long it is kept</h2>
+        <p>
+          A purge runs once a day and deletes every observation that is more than 90 days old.
+          Because it runs daily, an observation can stay for up to a day longer than that, or until
+          the next purge that succeeds. It also deletes the daily counts from earlier days (in UTC).
+        </p>
+        <p>
+          The database keeps a backup history. With Cloudflare D1 Time Travel, the operator can
+          restore the database to any point in the last 30 days, so a deleted row can still be
+          recovered for that long. Time Travel is always on.
+        </p>
+      </section>
+
+      <section>
+        <h2>What is published</h2>
+        <p>
+          Reports combine observations into counts for each client version and protocol revision,
+          with the methods used, the reply and header facts, and the first and last dates seen. They
+          are published under the
+          <a href="https://creativecommons.org/licenses/by/4.0/"
+            >Creative Commons Attribution 4.0 licence (CC BY 4.0)</a
+          >. Reporter labels and observation ids are not in them.
+        </p>
+        <p>
+          A client's name is published only if canimcp already lists the client, or if at least two
+          reporter labels sent it. Its version, the capabilities the MCP specification defines, and
+          the names of any other capability keys, such as those under <code>experimental</code> and
+          <code>extensions</code>, are published either way. Published reports cannot be retracted,
+          so deleting your observations does not change a report that is already out.
+        </p>
+      </section>
+
+      <section>
+        <h2>How to delete what you sent</h2>
+        <p>
+          To delete one observation, use the id the tool gave you. The tool's reply contains this
+          command with the id filled in:
+        </p>
+        <pre><code id="forget-observation">curl -i 'https://probe.example/forget' -H 'Content-Type: application/json' -d '{"observation_id":"OBSERVATION_ID"}'</code></pre>
+        <p>To delete everything sent with your reporter label:</p>
+        <pre><code id="forget-label">curl -i 'https://probe.example/forget' -H 'Content-Type: application/json' -d '{"reporter_label":"REPORTER_LABEL"}'</code></pre>
+        <p>
+          Status 204 means the observations are deleted, and 404 means no observation matched. If
+          you used the probe seconds ago, send the command again after a few seconds, because a
+          request can still be on its way into the database. The commands are for a macOS or Linux
+          shell.
+        </p>
+        <p>
+          Without a label you can delete only the observations whose id the tool showed you, which
+          are its own calls. The other requests your client made, such as the one that opened the
+          connection, are deleted after 90 days.
+        </p>
+        <p>
+          Knowing the id or the label is all it takes, so keep both to yourself. After either
+          deletion, a daily count can hold the id of a deleted observation until the first purge
+          after that count's day ends (in UTC).
+        </p>
+      </section>
+
+      <section>
+        <h2>Your right to object</h2>
+        <p>
+          You can object at any time to the use of your data, for reasons that relate to your own
+          situation, because the legal basis is legitimate interests. Contact Schalk to do so.
+        </p>
+      </section>
+
+      <section>
+        <h2>Your other rights</h2>
+        <p>
+          Under the GDPR you can ask for access to your data, for its correction or deletion, and
+          for its use to be restricted. The right to data portability does not apply, because it
+          covers only data used with consent or under a contract.
+        </p>
+        <p>
+          When you contact Schalk, include the observation ids, the reporter label or the
+          <code>Mcp-Session-Id</code> your client was given. The probe has no name or address to
+          find your data by.
+        </p>
+        <p>
+          You can also complain to the data protection authority where you live or work, or where
+          you think the problem happened.
+        </p>
+      </section>
+
+      <section>
+        <h2>Your choice to take part</h2>
+        <p>
+          No law or contract requires you to use the probe or to add a label, and nothing happens if
+          you do not. The probe makes no automated decisions about you and builds no profile of you.
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <p>
+        A community-run collector operated by
+        <a href="https://github.com/schalkneethling">Schalk Neethling</a>.
+        <a href="https://github.com/schalkneethling/canimcp-probe">Read the source code</a>.
+      </p>
+    </footer>
+  </body>
+</html>

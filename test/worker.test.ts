@@ -61,12 +61,30 @@ describe("describe_observation", () => {
     });
     expect(lines).toContain(`Observation id: ${row?.observationId}`);
     expect(lines).toContain(
-      `Delete this observation: POST {"observation_id": "${row?.observationId}"} to https://probe.example.test/forget`,
+      `Delete this observation: curl -i 'https://probe.example.test/forget' -H 'Content-Type: application/json' -d '{"observation_id":"${row?.observationId}"}'`,
     );
     expect(message.result.structuredContent).toMatchObject({
       observationId: row?.observationId,
       protocolRevision: MODERN_VERSION,
     });
+  });
+
+  it("shows a type name, never the string a client put under extensions", async () => {
+    const secret = "/Users/alice/acme-billing";
+    const harness = createHarness();
+    const response = await harness.serve(
+      describeObservationCall({
+        capabilities: { roots: {}, extensions: { "io.example/ui": { path: secret } } },
+      }),
+    );
+    const [message] = (await messagesOf(response)) as [ToolResult];
+    await harness.settle();
+
+    const text = message.result.content[0]?.text ?? "";
+    expect(text).toContain('{"roots":{},"extensions":{"io.example/ui":{"path":"string"}}}');
+    expect(text).not.toContain(secret);
+    expect(JSON.stringify(message.result.structuredContent)).not.toContain(secret);
+    expect(JSON.stringify(harness.store.rows())).not.toContain(secret);
   });
 
   it("gives two clients that declare different things different shape ids", async () => {
@@ -166,7 +184,8 @@ describe("legacy initialize", () => {
       protocolRevision: "2025-06-18",
       era: "legacy",
       clientInfo: { name: "legacy-client", version: "0.1.0", title: null },
-      // Kept verbatim, although the SDK strips the unknown `foo` (ADR-0001, evidence 1).
+      // Kept, although the SDK strips the unknown `foo` (ADR-0001, evidence 1). It is
+      // empty, so reducing its values to their types leaves it as it was.
       capabilities: { roots: {}, foo: {} },
       classification: { kind: "legacy", reason: "initialize" },
       reply: { status: 200, errorCode: null, negotiatedRevision: "2025-06-18" },

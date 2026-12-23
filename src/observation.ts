@@ -29,11 +29,13 @@ export type StoredClientInfo = {
 export type HeaderFact = { present: boolean; matchesBody: boolean | null };
 
 /**
- * How the probe stored a client's capabilities: as sent, as the key list that
+ * How the probe stored a client's capabilities: whole, in the stored form
+ * `storeCapabilities` gives them (values under keys the specification does not
+ * define reduced to their types), as the key list that
  * replaces capabilities over 8 KiB, or as the type of a value that was not an
  * object. `null` when the client sent none.
  */
-export type CapabilitiesForm = "verbatim" | "key-list" | "type-only" | null;
+export type CapabilitiesForm = "whole" | "key-list" | "type-only" | null;
 
 /**
  * The Mcp-Session-Id header, reduced to whether it was sent and whether the
@@ -115,12 +117,15 @@ export type ObservedRequest = {
   era: "legacy" | "modern" | null;
   /** `null` when the client sent no clientInfo at all. */
   clientInfo: StoredClientInfo | null;
-  /** Verbatim up to 8 KiB; `null` when the client sent none. */
+  /**
+   * The stored form up to 8 KiB (see `storeCapabilities`); `null` when the
+   * client sent none.
+   */
   capabilities: unknown;
   /**
    * Which form `capabilities` holds. Kept apart from the value, because a
    * client can send capabilities that look like the probe's own key list or
-   * type marker, and those are stored verbatim.
+   * type marker, and those are stored like any other capabilities.
    */
   capabilitiesStoredAs: CapabilitiesForm;
   /** `null` on a row the probe answered itself, which carries no declarations. */
