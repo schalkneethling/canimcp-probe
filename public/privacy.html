@@ -147,8 +147,9 @@
           The interest is accurate, public information about MCP clients, which today rests mostly
           on what vendors say. Counting separate reporters needs something that tells them apart,
           and a random label you choose is the least intrusive way to do that. The effect on you is
-          small: the label is optional, addresses are not stored, the data is deleted on a schedule,
-          and with a label you can delete everything you sent sooner, without asking anyone.
+          small: the label is optional, the probe stores no addresses, the data is deleted on a
+          schedule, and with a label you can delete everything you sent sooner, without asking
+          anyone.
         </p>
       </section>
 
@@ -158,7 +159,15 @@
           Cloudflare hosts the probe and its database, as a processor. To deliver a request,
           Cloudflare sees its connection details, such as your IP address and the URL, which
           includes your reporter label if you use one. Its rate limiter also keeps a short-lived
-          count for your address and your label. The probe does not store the address.
+          count for your address and your label. The probe does not store the address, and its logs
+          are not stored.
+        </p>
+        <p>
+          Cloudflare also keeps its own traffic and security records for the domain, for up to 31
+          days. They hold a sample of requests, with the IP address, the URL and the user agent. The
+          operator can open them in Cloudflare's dashboard and will use them only to investigate
+          abuse or a fault, never to link a label or an observation to an address. Deleting your
+          observations does not remove them.
         </p>
         <p>
           Cloudflare works worldwide, so data can be handled outside your country, including in the
@@ -209,9 +218,9 @@
           To delete one observation, use the id the tool gave you. The tool's reply contains this
           command with the id filled in:
         </p>
-        <pre><code id="forget-observation">curl -i 'https://probe.example/forget' -H 'Content-Type: application/json' -d '{"observation_id":"OBSERVATION_ID"}'</code></pre>
+        <pre><code id="forget-observation">curl -i 'https://canimcp-probe.browser-compat.dev/forget' -H 'Content-Type: application/json' -d '{"observation_id":"OBSERVATION_ID"}'</code></pre>
         <p>To delete everything sent with your reporter label:</p>
-        <pre><code id="forget-label">curl -i 'https://probe.example/forget' -H 'Content-Type: application/json' -d '{"reporter_label":"REPORTER_LABEL"}'</code></pre>
+        <pre><code id="forget-label">curl -i 'https://canimcp-probe.browser-compat.dev/forget' -H 'Content-Type: application/json' -d '{"reporter_label":"REPORTER_LABEL"}'</code></pre>
         <p>
           Status 204 means the observations are deleted, and 404 means no observation matched. If
           you used the probe seconds ago, send the command again after a few seconds, because a

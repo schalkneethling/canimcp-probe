@@ -1,0 +1,185 @@
+# Runbook
+
+How the probe is deployed, and how to see what it is doing. The probe runs as one Cloudflare
+Worker with one D1 database at `https://canimcp-probe.browser-compat.dev`.
+
+Run every command from the repository root after `vp install`. Wrangler uses your own sign-in
+(`pnpm exec wrangler login`). [Which commands were run](#which-commands-were-run) says what was
+tested and when.
+
+## First deployment
+
+Do this once, before the first `deploy.yml` run. Until it is done, that workflow fails without
+deploying anything.
+
+1. Create the database. Answer no when wrangler offers to add it to the configuration: wrangler finds
+   it by name. Its location cannot be changed later.
+
+   ```bash
+   pnpm exec wrangler d1 create canimcp-probe
+   ```
+
+2. Create its tables:
+
+   ```bash
+   pnpm exec wrangler d1 migrations apply DB --remote
+   ```
+
+3. Check that no other Worker on the account uses the rate limiter `namespace_id` in
+   `wrangler.jsonc`, or the two share their counts.
+
+4. Before the probe is public, turn off Browser Integrity Check for the probe. It refuses requests
+   with some user agents, such as the default of Python's urllib, before the probe sees them. In the
+   Cloudflare dashboard, open the `browser-compat.dev` zone, then **Rules**, and create a
+   configuration rule: hostname equals `canimcp-probe.browser-compat.dev`, Browser Integrity Check
+   off.
+
+   Then check that **Bot Fight Mode** is off for the zone. It can challenge MCP clients, it sets a
+   cookie although the privacy notice says there are none, and no rule can exempt one hostname.
+
+5. Deploy with a new `SESSION_ID_KEY`. The first deployment must carry the secret, because
+   Cloudflare cannot store a secret for a Worker that does not exist yet. This also creates the DNS
+   record and the certificate, and the probe is public from here on. The output must list
+   `schedule: 17 3 * * *`, the daily purge.
+
+   ```bash
+   SECRETS="$(mktemp)"
+   printf 'SESSION_ID_KEY=%s\n' "$(openssl rand -hex 32)" > "$SECRETS"
+   pnpm exec wrangler deploy --secrets-file "$SECRETS"
+   rm "$SECRETS"
+   ```
+
+6. Check the result:
+
+   ```bash
+   # 200. A 403 with "error code: 1010" means step 4 has not taken effect.
+   curl -s -o /dev/null -w '%{http_code}\n' -A 'Python-urllib/3.12' https://canimcp-probe.browser-compat.dev/privacy
+   # No output: Cloudflare adds nothing to the page. It adds its Web Analytics script only for
+   # browsers, so this sends a browser's user agent.
+   curl -s -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' -H 'Accept: text/html' https://canimcp-probe.browser-compat.dev/privacy | diff - public/privacy.html
+   # No output: no cookies.
+   curl -sI https://canimcp-probe.browser-compat.dev/privacy | grep -i set-cookie
+   ```
+
+7. Create an API token in the dashboard with the account permissions **Workers Scripts: Edit** and
+   **D1: Edit**, limited to this one account. Give it to GitHub together with the account id. Each
+   command prompts for the value, so it does not end up in your shell history:
+
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN
+   gh secret set CLOUDFLARE_ACCOUNT_ID
+   ```
+
+   Cloudflare's API reference lists Workers Scripts as enough to attach a custom domain. If
+   `wrangler deploy` reports an authentication error for the domain, add the zone permission
+   **Workers Routes: Edit** for `browser-compat.dev`.
+
+## How a deployment runs
+
+Every push to `main` runs `.github/workflows/deploy.yml`:
+
+1. It applies new D1 migrations. If one fails, the workflow stops and the old Worker keeps running.
+2. It deploys the Worker. If `SESSION_ID_KEY` is missing, this fails and the old Worker keeps running.
+   Wrangler attaches the domain and the purge schedule after the upload, so if one of those fails,
+   the workflow is red but the **new Worker is already live**. Read the log to see which case it is.
+
+If the log of a red run does not list `schedule: 17 3 * * *`, the probe may be storing rows that
+nothing deletes. Apply the domain and the schedule again, without a new version of the Worker:
+
+```bash
+pnpm exec wrangler triggers deploy
+```
+
+In CI, wrangler takes over the hostname without asking if another Worker or DNS record uses it.
+
+The old Worker serves requests between the two steps, so a migration must also work with the code
+that is already deployed. The log shows migration names and the settings in `wrangler.jsonc`, never
+rows or secrets.
+
+To see the deployments, and to go back to the previous Worker:
+
+```bash
+pnpm exec wrangler deployments list --name canimcp-probe
+pnpm exec wrangler rollback --name canimcp-probe
+```
+
+A rollback does not undo a migration, and the next push to `main` deploys `main` again, so revert the
+bad commit too. Wrangler warns if a secret changed since that version. Stop there if the key was
+replaced because it leaked, because the rollback may bring the old key back.
+
+To replace `SESSION_ID_KEY`, which ends every session id handed out so far:
+
+```bash
+openssl rand -hex 32 | pnpm exec wrangler secret put SESSION_ID_KEY
+```
+
+Cloudflare can refuse this right after a rollback, because the latest version is then not the
+deployed one. Deploy again first.
+
+## What the logs contain
+
+**The probe's logs are not stored.** Workers Logs are off in `wrangler.jsonc`, and must stay off: Cloudflare adds
+the request's URL to every line it stores, and that URL can hold a reporter label.
+
+The Worker still writes short lines: error class names and codes, purge counts and the daily cap
+alert. To watch them live, stop with Ctrl+C:
+
+```bash
+pnpm exec wrangler tail canimcp-probe --format json | jq -r '.logs[].message[]'
+```
+
+Keep the `jq` filter. The unfiltered output holds each request's URL and headers, including the IP
+address. Do not save it.
+
+Cloudflare keeps other records that this setting does not affect. **Security Analytics** and
+**Security Events** for the `browser-compat.dev` zone hold sampled requests with IP address, URL and
+user agent for up to 31 days. The privacy notice promises to use them only to investigate abuse or a
+fault, and never to link a label or an observation to an address. A label is also all `/forget`
+needs to delete that reporter's rows, so do not give anyone else access to these records.
+
+### The check behind this
+
+Checked on 2026-12-23 on a scratch Worker, deleted afterwards. The requests carried a marker in the
+`X-Probe-Marker` and `User-Agent` headers, the body and the reporter label.
+
+| Setting                               | Stored in Workers Logs                                                                     | The Worker's own lines in the live log |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Logs on, invocation logs off          | 5 lines. The one opened held the URL and path with the **marker as label**, and no headers | No marker                              |
+| Logs off (the setting the probe uses) | Nothing, 1 minute after 3 requests that each logged a line                                 | No marker                              |
+
+## The daily cap alert
+
+When the global daily cap is reached, the Worker writes `{"alert":"global daily cap reached"}` once
+that day. The live log shows it only if you are watching at that moment, so the database also keeps a
+mark. `alerted` is 1 on a day the cap was reached:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --command "SELECT day, count, alerted FROM daily_counts WHERE scope = 'global'"
+```
+
+Both were seen on the scratch Worker on 2026-12-23. The count was set to the cap of 7,000 by hand, a
+later request logged the alert once in the live log, and `alerted` was 1 afterwards.
+
+The daily purge deletes earlier days, so this shows the current UTC day.
+
+## Is the daily purge running?
+
+With no stored logs, a failing purge shows in the data. The oldest row should be no more than
+`RETENTION_DAYS` plus one day old:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --command "SELECT MIN(received_at) AS oldest FROM observations"
+```
+
+## Which commands were run
+
+Run on 2026-12-23 with wrangler 4.172.1 against the scratch Worker and database: `d1 create`,
+`d1 migrations apply`, `deploy --secrets-file` (with a JSON file), `tail`, `d1 execute` with the cap
+query, and the `curl` user agent check, which returned 403 on `workers.dev`.
+
+Run on 2026-12-23 for the first production deployment: every command under "First deployment",
+`deployments list` and the oldest-row query. One test observation was stored and then deleted with
+`/forget`. The owner created the configuration rule and the GitHub secrets.
+
+Not run yet: `rollback`, `secret put`, `triggers deploy` and `deploy.yml` itself. Whoever runs one
+first updates this section.

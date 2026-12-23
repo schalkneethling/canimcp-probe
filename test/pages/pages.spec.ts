@@ -131,6 +131,8 @@ for (const { name, path } of PAGES) {
       expect(headers["content-type"]).toContain("text/html");
       expect(headers["content-security-policy"]).toContain("default-src 'none'");
       expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      // Without this, Cloudflare adds its analytics script to the page.
+      expect(headers["cache-control"]).toContain("no-transform");
       expect(headers["x-content-type-options"]).toBe("nosniff");
       expect(headers["referrer-policy"]).toBe("no-referrer");
     });

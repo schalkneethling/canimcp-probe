@@ -21,7 +21,7 @@ export type ToolContext = Omit<ToolTextContext, "storage"> & {
  * requests. The same factory serves both eras, as createMcpHandler asks ("Use
  * ONE factory for both legs", ADR-0001).
  *
- * Errors are reported by class name only, because SDK error messages can embed
+ * Errors are reported by class and code only, because SDK error messages can embed
  * client-supplied strings such as a method name or an Mcp-Name value
  * (ADR-0001, consequence 10).
  */
@@ -52,6 +52,16 @@ export function createSdkHandler(
       );
       return server;
     },
-    { onerror: (error) => console.warn(JSON.stringify({ sdkError: error.name })) },
+    { onerror: (error) => console.warn(sdkErrorLine(error)) },
   );
+}
+
+/**
+ * The log line for an SDK error: its class and JSON-RPC code, never its
+ * message or data. A code that is not a number is dropped, because a string
+ * could carry text a client sent.
+ */
+export function sdkErrorLine(error: Error & { code?: unknown }): string {
+  const code = typeof error.code === "number" ? error.code : null;
+  return JSON.stringify({ sdkError: error.name, code });
 }

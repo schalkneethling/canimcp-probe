@@ -1,7 +1,5 @@
 // Every key was checked against node_modules/wrangler/config-schema.json
-// (wrangler 4.172.1). Issue #11 adds routes and logging, creates the remote D1
-// database and provisions the secret below; the endpoint is not deployed
-// before then.
+// (wrangler 4.172.1). docs/runbook.md says how it is deployed.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "canimcp-probe",
@@ -10,6 +8,27 @@
   "compatibility_date": "2026-11-10",
   // Deliberately empty: the spike found that the SDK needs no flag.
   "compatibility_flags": [],
+  // The one public address; both pages in public/ state it. Not workers.dev,
+  // because Cloudflare's Browser Integrity Check is always on there and refuses
+  // some clients, such as Python's urllib, before the probe sees them. Preview
+  // URLs would serve every uploaded version at an address of its own.
+  "routes": [{ "pattern": "canimcp-probe.browser-compat.dev", "custom_domain": true }],
+  "workers_dev": false,
+  // Without this, `wrangler dev` presents requests as sent to the route above,
+  // so the tool's deletion command would point at production. With another
+  // --port, pass --host too, or that command names port 8787.
+  "dev": { "host": "localhost:8787" },
+  "preview_urls": false,
+  // No stored logs. Cloudflare attaches the request's URL, which can hold a
+  // reporter label, to every line the Worker logs, even with invocation logs
+  // off (checked on a deployed Worker, docs/runbook.md). Stated here because
+  // observability is on by default for a new Worker. `wrangler tail` still
+  // shows the lines live.
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
   // The landing page and the privacy notice (issue #10), in the block shape
   // ADR-0001 section 10 verified, without the binding, which no code reads. A
   // path with no asset goes to the Worker, and the paths listed go there
@@ -31,8 +50,9 @@
     // spec's 90 days is a ceiling, so a larger value falls back to 90.
     "RETENTION_DAYS": 90,
   },
-  // Where rows are stored (issue #7). Without a database_id, local development
-  // uses a local database; issue #11 creates the remote one and adds its id.
+  // Where rows are stored (issue #7). There is no database_id: wrangler finds
+  // the remote database by its name, and `d1 migrations apply`, which runs
+  // before every deployment, fails if it does not exist.
   "d1_databases": [
     {
       "binding": "DB",
@@ -49,11 +69,12 @@
   // the shape ADR-0001 section 10 verified. 100 requests a minute for one IP
   // address, and separately for one reporter label. Limits are approximate
   // and counted per Cloudflare location. `namespace_id` must be unique to the
-  // account; check that no other rate limiter on it uses 1001 before deploying.
+  // account, or two Workers share their counts. Checked on 2026-12-23: 1001 was
+  // taken, and no Worker on the account used this one.
   "ratelimits": [
     {
       "name": "PROBE_RATE_LIMITER",
-      "namespace_id": "1001",
+      "namespace_id": "581204731",
       "simple": { "limit": 100, "period": 60 },
     },
   ],

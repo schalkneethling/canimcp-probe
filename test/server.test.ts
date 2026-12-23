@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { ProtocolError } from "@modelcontextprotocol/server";
+import { sdkErrorLine } from "../src/server.ts";
 import { createHarness, messagesOf, modernRequest } from "./helpers.ts";
 
 afterEach(() => {
@@ -47,7 +49,7 @@ describe("server", () => {
     expect(message.result.serverInfo).toEqual({ name: "canimcp-probe", version: "0.0.0" });
   });
 
-  it("logs an SDK error by class name only, never its message", async () => {
+  it("logs an SDK error raised while serving without its message", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const harness = createHarness();
     const response = await harness.serve(
@@ -58,8 +60,23 @@ describe("server", () => {
 
     expect(warn).toHaveBeenCalled();
     for (const [line] of warn.mock.calls) {
-      expect(JSON.parse(String(line))).toEqual({ sdkError: expect.any(String) });
+      expect(JSON.parse(String(line))).toEqual({
+        sdkError: expect.any(String),
+        code: expect.anything(),
+      });
       expect(String(line)).not.toContain("secret");
     }
+  });
+
+  it("logs an SDK error as its class and code, never its message", () => {
+    const error = new ProtocolError(-32602, "Unknown tool: text-from-the-body", {
+      sent: "text-from-the-body",
+    });
+    expect(JSON.parse(sdkErrorLine(error))).toEqual({ sdkError: "ProtocolError", code: -32602 });
+  });
+
+  it("logs a code only when it is a number, so a string code cannot carry text", () => {
+    const error = Object.assign(new Error("message"), { code: "text-from-the-body" });
+    expect(JSON.parse(sdkErrorLine(error))).toEqual({ sdkError: "Error", code: null });
   });
 });
