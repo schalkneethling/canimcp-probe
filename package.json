@@ -17,6 +17,7 @@
     "knip": "knip",
     "lint:html": "node scripts/lint-html.mjs \"**/*.html\"",
     "env:load": "varlock load",
+    "test:pages": "playwright test",
     "test:mutation": "stryker run",
     "repo:controls:check": "node scripts/repository-controls.mjs",
     "repo:controls:apply": "node scripts/repository-controls.mjs --apply",
@@ -26,6 +27,8 @@
     "@modelcontextprotocol/server": "2.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
     "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",

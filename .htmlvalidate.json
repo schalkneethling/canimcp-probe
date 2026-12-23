@@ -1,4 +1,23 @@
 {
   "extends": ["html-validate:recommended", "html-validate:document"],
-  "rules": {}
+  "rules": {
+    "doctype-style": [
+      "error",
+      {
+        "style": "lowercase"
+      }
+    ],
+    "void-style": [
+      "error",
+      {
+        "style": "selfclosing"
+      }
+    ],
+    "require-sri": [
+      "error",
+      {
+        "target": "crossorigin"
+      }
+    ]
+  }
 }

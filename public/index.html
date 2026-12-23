@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>canimcp-probe: see what your MCP client declares</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Add one endpoint to your MCP client, call one tool, and see the protocol version, name and capabilities the client declares."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/label.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <p class="site-name">canimcp-probe</p>
+      <nav aria-label="Pages"><a href="/privacy">Privacy notice</a></nav>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>See what your MCP client says about itself</h1>
+        <p class="lead">
+          When a Model Context Protocol (MCP) client connects to a server, it declares its name, its
+          protocol version and the features it supports. Connect yours to the probe and its one tool
+          reads that declaration back to you.
+        </p>
+        <p>
+          The probe also keeps the declaration, as evidence for
+          <a href="https://github.com/blues/canimcp">canimcp</a>, which tracks what each MCP client
+          supports. The proposal is in
+          <a href="https://github.com/blues/canimcp/issues/32">blues/canimcp issue 32</a>.
+        </p>
+        <p>
+          This is a community-run collector. Schalk Neethling operates it, and Blues does not run
+          it.
+        </p>
+      </section>
+
+      <section>
+        <h2>Add the probe</h2>
+        <ol class="steps">
+          <li>
+            <p>Add this URL to your client as a remote server that uses Streamable HTTP:</p>
+            <pre><code id="endpoint">https://probe.example/mcp</code></pre>
+          </li>
+          <li>
+            <p>Ask the client to call the <code>describe_observation</code> tool.</p>
+          </li>
+        </ol>
+        <p>There is nothing to install, and you need no account or key.</p>
+      </section>
+
+      <section>
+        <h2>What the tool shows</h2>
+        <p>
+          The reply describes the request that called the tool. These are some of its lines, for an
+          imaginary client:
+        </p>
+        <pre><code>Protocol revision: 2026-07-28
+Client name: test-client
+Client version: 1.2.3
+Capabilities: {"roots":{"listChanged":true}}
+Origin: absent
+Reporter label: my_label-01</code></pre>
+        <p>
+          If the observation was stored, the reply also gives the exact command that deletes it.
+        </p>
+      </section>
+
+      <section>
+        <h2>Add a reporter label, if you like</h2>
+        <p>
+          A reporter label is a random string you put at the end of the URL. It lets the published
+          report count how many different people saw the same thing, and it lets you delete
+          everything you sent at once. Without one, you can delete only the observations whose id
+          the tool showed you. It also links your observations to each other, so leave it out if you
+          do not want that.
+        </p>
+        <div id="label-maker" hidden>
+          <button type="button" id="make-label">Make a reporter label</button>
+          <div class="fields" id="label-fields" hidden>
+            <label for="label">Your reporter label</label>
+            <input id="label" type="text" readonly autocomplete="off" spellcheck="false" />
+            <label for="label-endpoint">Your endpoint URL</label>
+            <input id="label-endpoint" type="text" readonly autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <p id="label-status" class="status" aria-live="polite"></p>
+        <p>
+          To make one by hand, use 8 to 32 characters from <code>A-Za-z0-9_-</code>. This command
+          makes a random one on macOS and Linux:
+        </p>
+        <pre><code id="label-command">openssl rand -base64 12 | tr '+/' '-_'</code></pre>
+        <p>Then put it after <code>/r/</code> in the URL:</p>
+        <pre><code>https://probe.example/mcp/r/YOUR_LABEL</code></pre>
+        <p>
+          Keep the label to yourself, because anyone who knows it can delete your observations. The
+          button makes it in your browser and sends it nowhere until you use the URL.
+        </p>
+      </section>
+
+      <section>
+        <h2>What is stored</h2>
+        <p>
+          The probe keeps a record of most requests to the endpoint, and deletes each one after 90
+          days. The
+          <a href="/privacy">privacy notice</a> explains why, and how to delete what you sent.
+        </p>
+        <div class="ledger">
+          <div>
+            <h3>Recorded for each observation</h3>
+            <ul class="kept" id="recorded">
+              <li>protocol revision, as sent</li>
+              <li>clientInfo name, version and title</li>
+              <li>
+                declared capabilities: values under the keys the MCP specification defines
+                (sampling, elicitation, roots, tasks) as sent, and under every other key only each
+                value's type
+              </li>
+              <li>
+                header presence and match facts (whether a header was present, and whether it
+                matched the body), never the header value
+              </li>
+              <li>the JSON-RPC method</li>
+              <li>
+                the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or
+                neither)
+              </li>
+              <li>whether an Origin header was present, and whether the probe accepted it</li>
+              <li>
+                the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe
+                negotiated
+              </li>
+              <li>the date and time the request arrived</li>
+              <li>an optional reporter label, from the endpoint path</li>
+              <li>a random observation id</li>
+              <li>
+                the session id the probe minted, used as the encounter id that joins a legacy
+                session's requests
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Never recorded</h3>
+            <ul class="struck" id="never-recorded">
+              <li>IP address, or any hash of it</li>
+              <li>User-Agent</li>
+              <li>Authorization and Cookie headers</li>
+              <li>the Mcp-Name value, because it can be a resource URI</li>
+              <li>the Origin value</li>
+              <li>a session id the probe did not mint</li>
+              <li>
+                tool arguments, or any other part of a request body beyond the declarations above
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <p>
+        A community-run collector operated by
+        <a href="https://github.com/schalkneethling">Schalk Neethling</a>.
+        <a href="https://github.com/schalkneethling/canimcp-probe">Read the source code</a>.
+      </p>
+    </footer>
+  </body>
+</html>
