@@ -37,6 +37,7 @@
           "key_paths": [["io.modelcontextprotocol/tasks"]]
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "server/discover": {
           "requests": 2,
@@ -58,19 +59,12 @@
         },
         "session_id_echoed": {},
         "initialized_notification_sent": {},
-        "get_stream_attempted": {
-          "false": 5
-        },
-        "delete_sent": {
-          "false": 5
-        },
+        "get_stream_attempted": {},
+        "delete_sent": {},
         "accepts": {
           "json_and_sse": 5
         },
         "origin_header_present": {
-          "false": 5
-        },
-        "options_preflight_first": {
           "false": 5
         }
       },
@@ -84,7 +78,7 @@
       "last_seen": "2026-12-12"
     },
     {
-      "shape_id": "da98d62f0719e10d",
+      "shape_id": "e7666b54dcc4771d",
       "clientInfo_name": "cursor-vscode",
       "clientInfo_suppressed": false,
       "clientInfo_version": "1.0.0",
@@ -99,9 +93,10 @@
           "listChanged": false
         },
         "extensions": {
-          "key_paths": [["io.modelcontextprotocol/ui"], ["io.modelcontextprotocol/ui", "mimeTypes"]]
+          "key_paths": [["io.modelcontextprotocol/ui"]]
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 1,
@@ -142,9 +137,6 @@
         },
         "origin_header_present": {
           "false": 1
-        },
-        "options_preflight_first": {
-          "false": 1
         }
       },
       "fellBackFromModern": "unknown",
@@ -157,7 +149,7 @@
       "last_seen": "2026-12-12"
     },
     {
-      "shape_id": "f5d80725cd7604c9",
+      "shape_id": "001fced97d498638",
       "clientInfo_name": "cursor-vscode (via mcp-remote 0.18.3)",
       "clientInfo_suppressed": false,
       "clientInfo_version": "1.0.0",
@@ -172,9 +164,10 @@
           "listChanged": false
         },
         "extensions": {
-          "key_paths": [["io.modelcontextprotocol/ui"], ["io.modelcontextprotocol/ui", "mimeTypes"]]
+          "key_paths": [["io.modelcontextprotocol/ui"]]
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 2,
@@ -214,9 +207,6 @@
           "json_and_sse": 2
         },
         "origin_header_present": {
-          "false": 2
-        },
-        "options_preflight_first": {
           "false": 2
         }
       },
@@ -259,6 +249,7 @@
           }
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 1,
@@ -298,9 +289,6 @@
           "json_and_sse": 1
         },
         "origin_header_present": {
-          "false": 1
-        },
-        "options_preflight_first": {
           "false": 1
         }
       },
@@ -343,6 +331,7 @@
           }
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 1,
@@ -383,9 +372,6 @@
         },
         "origin_header_present": {
           "false": 1
-        },
-        "options_preflight_first": {
-          "false": 1
         }
       },
       "fellBackFromModern": "unknown",
@@ -398,7 +384,7 @@
       "last_seen": "2026-12-12"
     },
     {
-      "shape_id": "d906f5fec5da00ec",
+      "shape_id": "8614015e4f33d1cc",
       "clientInfo_name": null,
       "clientInfo_suppressed": true,
       "clientInfo_version": "2.19.0",
@@ -428,15 +414,14 @@
         },
         "extensions": {
           "key_paths": [
-            ["io.modelcontextprotocol/tasks"],
-            ["io.modelcontextprotocol/ui"],
-            ["io.modelcontextprotocol/ui", "mimeTypes"],
-            ["io.modelcontextprotocol/ui", "elicitation"],
+            ["io.modelcontextprotocol/events"],
             ["io.modelcontextprotocol/skills"],
-            ["io.modelcontextprotocol/events"]
+            ["io.modelcontextprotocol/tasks"],
+            ["io.modelcontextprotocol/ui"]
           ]
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 1,
@@ -477,9 +462,6 @@
         },
         "origin_header_present": {
           "false": 1
-        },
-        "options_preflight_first": {
-          "false": 1
         }
       },
       "fellBackFromModern": "unknown",
@@ -492,7 +474,7 @@
       "last_seen": "2026-12-12"
     },
     {
-      "shape_id": "f9745e84bb127769",
+      "shape_id": "55a243853f96cb7c",
       "clientInfo_name": null,
       "clientInfo_suppressed": true,
       "clientInfo_version": "2.19.0",
@@ -522,15 +504,14 @@
         },
         "extensions": {
           "key_paths": [
-            ["io.modelcontextprotocol/tasks"],
-            ["io.modelcontextprotocol/ui"],
-            ["io.modelcontextprotocol/ui", "mimeTypes"],
-            ["io.modelcontextprotocol/ui", "elicitation"],
+            ["io.modelcontextprotocol/events"],
             ["io.modelcontextprotocol/skills"],
-            ["io.modelcontextprotocol/events"]
+            ["io.modelcontextprotocol/tasks"],
+            ["io.modelcontextprotocol/ui"]
           ]
         }
       },
+      "withheld_key_paths": 0,
       "methods": {
         "server/discover": {
           "requests": 1,
@@ -552,19 +533,12 @@
         },
         "session_id_echoed": {},
         "initialized_notification_sent": {},
-        "get_stream_attempted": {
-          "false": 4
-        },
-        "delete_sent": {
-          "false": 4
-        },
+        "get_stream_attempted": {},
+        "delete_sent": {},
         "accepts": {
           "json_and_sse": 4
         },
         "origin_header_present": {
-          "false": 4
-        },
-        "options_preflight_first": {
           "false": 4
         }
       },
@@ -586,6 +560,7 @@
       "protocol_revision": "2025-11-25",
       "era": "legacy",
       "capabilities": {},
+      "withheld_key_paths": 0,
       "methods": {
         "initialize": {
           "requests": 2,
@@ -618,9 +593,6 @@
         },
         "origin_header_present": {
           "false": 2
-        },
-        "options_preflight_first": {
-          "false": 2
         }
       },
       "fellBackFromModern": "unknown",
@@ -642,12 +614,12 @@
     {
       "clientInfo_name": "cursor-vscode",
       "reporters": 0,
-      "shape_ids": ["da98d62f0719e10d"]
+      "shape_ids": ["e7666b54dcc4771d"]
     },
     {
       "clientInfo_name": "cursor-vscode (via mcp-remote 0.18.3)",
       "reporters": 0,
-      "shape_ids": ["f5d80725cd7604c9"]
+      "shape_ids": ["001fced97d498638"]
     }
   ]
 }

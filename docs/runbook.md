@@ -179,7 +179,8 @@ query, and the `curl` user agent check, which returned 403 on `workers.dev`.
 
 Run on 2026-12-23 for the first production deployment: every command under "First deployment",
 `deployments list` and the oldest-row query. One test observation was stored and then deleted with
-`/forget`. The owner created the configuration rule and the GitHub secrets.
+`/forget`. The owner created the configuration rule and the GitHub secrets. `deploy.yml` first ran
+later that day, on the merge of the pull request that added it, and succeeded.
 
-Not run yet: `rollback`, `secret put`, `triggers deploy` and `deploy.yml` itself. Whoever runs one
-first updates this section.
+Not run yet: `rollback`, `secret put` and `triggers deploy`. Whoever runs one first updates this
+section.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  canonicalJson,
   firstParagraph,
   numberedItems,
   readDoc,
@@ -192,20 +191,6 @@ describe("the questions for Brandon", () => {
         "Recorded data",
         "Hosting",
       ]),
-    );
-  });
-});
-
-describe("the schema sketch", () => {
-  // Compares the parsed JSON, not the text, so either copy can be reformatted on its own.
-  it("is embedded in the spec with the same content as docs/observation-report.schema.json", () => {
-    const match =
-      /<!-- schema-sketch:start -->\s*```json\n([\s\S]*?)\n```\s*<!-- schema-sketch:end -->/.exec(
-        spec,
-      );
-    expect(match).not.toBeNull();
-    expect(canonicalJson(JSON.parse(match![1]!))).toBe(
-      canonicalJson(JSON.parse(readDoc("observation-report.schema.json"))),
     );
   });
 });

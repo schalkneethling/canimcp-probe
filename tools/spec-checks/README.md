@@ -2,6 +2,9 @@
 
 Automated checks for the pilot spec ([`docs/pilot-spec.md`](../../docs/pilot-spec.md)), and the sample observation report. The scenarios they implement are in [`scenarios/3-pilot-spec.feature`](../../scenarios/3-pilot-spec.feature).
 
+The report's types come from `src/report/schema.ts`, so run `vp install` at the repository root before
+`npm run typecheck`.
+
 ```bash
 npm ci
 npm test            # every check

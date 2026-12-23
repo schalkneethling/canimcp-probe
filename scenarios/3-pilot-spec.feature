@@ -18,14 +18,14 @@ Feature: Pilot spec and sample observation report for blues/canimcp#32
     Then each of the six questions from #32 has its own heading
     And the first sentence under each heading states the decision
 
-  # Test: test/report.test.ts > "validates against the schema sketch with Ajv (draft-07, allErrors)"
+  # Test: test/report.test.ts > "validates against the report schema with Ajv (draft-07, allErrors)"
   # and "names the client behind every shape in the spec, and marks suppressed shapes".
   # Command: `npm run validate` in tools/spec-checks.
   # Manual check: that each shape and its counts came from the field-test logs
   # (docs/findings/field-test-2026-12.md); no test can see those logs.
   Scenario: The sample report validates and every shape is accounted for
     Given the sample report docs/sample-observation-report.json
-    When it is validated with Ajv (draft-07, allErrors) against the schema sketch in the spec
+    When it is validated with Ajv (draft-07, allErrors) against the report schema
     Then it passes
     And every shape in it came from the field test, with the producing client named in the spec or marked as suppressed
 
@@ -38,7 +38,7 @@ Feature: Pilot spec and sample observation report for blues/canimcp#32
     And the string 'none' appears nowhere
 
   # Test: test/report.test.ts > "publishes only the key paths of extensions and experimental capabilities"
-  # and test/report.test.ts > "rejects an extensions value published verbatim instead of as key paths".
+  # and, at the repository root, test/report-schema.test.ts > "is rejected with an extension published as sent".
   Scenario: Extension capabilities are published as key paths only
     Given the sample report
     When a shape's capabilities include an extensions key
