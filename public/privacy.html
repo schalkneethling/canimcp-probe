@@ -212,9 +212,10 @@
         <p>To delete everything sent with your reporter label:</p>
         <pre><code id="forget-label">curl -i 'https://probe.example/forget' -H 'Content-Type: application/json' -d '{"reporter_label":"REPORTER_LABEL"}'</code></pre>
         <p>
-          Status 204 means it is deleted, and 404 means there was nothing to delete. If you used the
-          probe seconds ago, send the command again after a few seconds, because a request can still
-          be on its way into the database. The commands are for a macOS or Linux shell.
+          Status 204 means the observations are deleted, and 404 means no observation matched. If
+          you used the probe seconds ago, send the command again after a few seconds, because a
+          request can still be on its way into the database. The commands are for a macOS or Linux
+          shell.
         </p>
         <p>
           Without a label you can delete only the observations whose id the tool showed you, which
@@ -222,8 +223,9 @@
           connection, are deleted after 90 days.
         </p>
         <p>
-          Knowing the id or the label is all it takes, so keep both to yourself. After you delete
-          one observation by id, a daily count can hold that id until the purge on the next day.
+          Knowing the id or the label is all it takes, so keep both to yourself. After either
+          deletion, a daily count can hold the id of a deleted observation until the first purge
+          after that count's day ends (in UTC).
         </p>
       </section>
 
