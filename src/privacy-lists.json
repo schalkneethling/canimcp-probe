@@ -9,7 +9,7 @@
     "whether an Origin header was present, and whether the probe accepted it",
     "the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated",
     "the date and time the request arrived",
-    "an optional reporter label, from the endpoint path",
+    "an optional reporter label, from the Reporter-Label header or the endpoint path",
     "a random observation id",
     "the session id the probe minted, used as the encounter id that joins a legacy session's requests"
   ],

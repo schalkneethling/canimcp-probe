@@ -99,7 +99,7 @@ The report can prove two distinct labels only within one shape. A shape's `repor
 
 ### What a reporter label is
 
-A reporter label is an optional random string the developer puts in the endpoint path, `/mcp/r/<label>`, matching `^[A-Za-z0-9_-]{8,32}$`. Anything else is treated as no label, and the request is still served. A legacy client must use the same path for its whole session, because a call whose label differs from its initialize is counted without a reporter. The label is the only thing that tells two reporters apart, because the probe stores no IP address and no User-Agent.
+A reporter label is an optional random string the developer sends in a `Reporter-Label` request header or, when the client cannot set headers, puts in the endpoint path, `/mcp/r/<label>`. It matches `^[A-Za-z0-9_-]{8,32}$`. The header is the better place, because Cloudflare records URLs (see below). When both carry a valid label, the header's is used. A malformed label counts as absent, so a malformed header does not hide a valid label in the path. With no valid label in either place, the request is still served, without a label. A legacy client must send the same label for its whole session, because a call whose label differs from its initialize is counted without a reporter. The label is the only thing that tells two reporters apart, because the probe stores no IP address and no User-Agent.
 
 ### How it can be gamed, and what limits it
 
@@ -162,7 +162,7 @@ Recorded for each observation:
 - whether an Origin header was present, and whether the probe accepted it
 - the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated
 - the date and time the request arrived
-- an optional reporter label, from the endpoint path
+- an optional reporter label, from the Reporter-Label header or the endpoint path
 - a random observation id
 - the session id the probe minted, used as the encounter id that joins a legacy session's requests
 Every stored string is capped at 200 characters, including each string under a capability key the MCP specification defines. Over the cap, the stored value is {"_truncated": true}.

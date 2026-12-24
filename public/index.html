@@ -71,18 +71,20 @@ Reporter label: my_label-01</code></pre>
       <section>
         <h2>Add a reporter label, if you like</h2>
         <p>
-          A reporter label is a random string you put at the end of the URL. It lets the published
-          report count how many different people saw the same thing, and it lets you delete
-          everything you sent at once. Without one, you can delete only the observations whose id
-          the tool showed you. It also links your observations to each other, so leave it out if you
-          do not want that.
+          A reporter label is a random string that your client sends with each request. It lets the
+          published report count how many different people saw the same thing, and it lets you
+          delete everything you sent at once. Without one, you can delete only the observations
+          whose id the tool showed you. It also links your observations to each other, so leave it
+          out if you do not want that.
         </p>
         <div id="label-maker" hidden>
           <button type="button" id="make-label">Make a reporter label</button>
           <div class="fields" id="label-fields" hidden>
             <label for="label">Your reporter label</label>
             <input id="label" type="text" readonly autocomplete="off" spellcheck="false" />
-            <label for="label-endpoint">Your endpoint URL</label>
+            <label for="label-header">Your request header</label>
+            <input id="label-header" type="text" readonly autocomplete="off" spellcheck="false" />
+            <label for="label-endpoint">Your endpoint URL, if you cannot set headers</label>
             <input id="label-endpoint" type="text" readonly autocomplete="off" spellcheck="false" />
           </div>
         </div>
@@ -92,11 +94,16 @@ Reporter label: my_label-01</code></pre>
           makes a random one on macOS and Linux:
         </p>
         <pre><code id="label-command">openssl rand -base64 12 | tr '+/' '-_'</code></pre>
-        <p>Then put it after <code>/r/</code> in the URL:</p>
+        <p>If your client lets you set request headers, send the label in this one:</p>
+        <pre><code id="header-line">Reporter-Label: YOUR_LABEL</code></pre>
+        <p>
+          That keeps the label out of the URL, which Cloudflare records. If your client cannot set
+          headers, put the label after <code>/r/</code> in the URL instead:
+        </p>
         <pre><code>https://canimcp-probe.browser-compat.dev/mcp/r/YOUR_LABEL</code></pre>
         <p>
           Keep the label to yourself, because anyone who knows it can delete your observations. The
-          button makes it in your browser and sends it nowhere until you use the URL.
+          button makes it in your browser and sends it nowhere until you use it.
         </p>
       </section>
 
@@ -133,7 +140,9 @@ Reporter label: my_label-01</code></pre>
                 negotiated
               </li>
               <li>the date and time the request arrived</li>
-              <li>an optional reporter label, from the endpoint path</li>
+              <li>
+                an optional reporter label, from the Reporter-Label header or the endpoint path
+              </li>
               <li>a random observation id</li>
               <li>
                 the session id the probe minted, used as the encounter id that joins a legacy
@@ -156,7 +165,8 @@ Reporter label: my_label-01</code></pre>
             </ul>
             <p>
               Cloudflare, which hosts the probe, keeps records of its own. They can include your IP
-              address, your user agent and the URL, with your reporter label if you use one. See
+              address, your user agent and the URL, with your reporter label if you put it there.
+              See
               <a href="/privacy#cloudflare">what Cloudflare keeps</a>.
             </p>
           </div>
