@@ -20,8 +20,8 @@
         <h1>Privacy notice</h1>
         <p class="lead">
           The probe stores what your MCP client declares, with a reporter label if you chose one,
-          and deletes it after 90 days. If you know an observation's id or used a label, you can
-          delete it sooner.
+          and deletes it after 90 days. The database's backups can bring it back for 30 more days.
+          If you know an observation's id or used a label, you can delete it sooner.
         </p>
       </section>
 
@@ -76,7 +76,7 @@
             </ul>
           </div>
           <div>
-            <h3>Never recorded</h3>
+            <h3>Never recorded by the probe</h3>
             <ul class="struck" id="never-recorded">
               <li>IP address, or any hash of it</li>
               <li>User-Agent</li>
@@ -88,6 +88,11 @@
                 tool arguments, or any other part of a request body beyond the declarations above
               </li>
             </ul>
+            <p>
+              Cloudflare, which hosts the probe, keeps records of its own. They can include your IP
+              address, your user agent and the URL, with your reporter label if you use one. See
+              <a href="#cloudflare">what Cloudflare keeps</a>.
+            </p>
           </div>
         </div>
         <h3>Limits on what is recorded</h3>
@@ -153,7 +158,7 @@
         </p>
       </section>
 
-      <section>
+      <section id="cloudflare">
         <h2>Who else handles the data</h2>
         <p>
           Cloudflare hosts the probe and its database, as a processor. To deliver a request,
@@ -163,11 +168,12 @@
           are not stored.
         </p>
         <p>
-          Cloudflare also keeps its own traffic and security records for the domain, for up to 31
-          days. They hold a sample of requests, with the IP address, the URL and the user agent. The
-          operator can open them in Cloudflare's dashboard and will use them only to investigate
-          abuse or a fault, never to link a label or an observation to an address. Deleting your
-          observations does not remove them.
+          Cloudflare also keeps its own traffic and security records for the domain, for at least 31
+          days, and documents no setting that turns them off or shortens that. They hold a sample of
+          requests, with the IP address, the URL and the user agent. The operator can open them in
+          Cloudflare's dashboard and will use them only to investigate abuse or a fault, never to
+          link a label or an observation to an address. Deleting your observations does not remove
+          them.
         </p>
         <p>
           Cloudflare works worldwide, so data can be handled outside your country, including in the

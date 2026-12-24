@@ -126,6 +126,25 @@ for (const { name, path } of PAGES) {
       expect(await itemsOf(page, "#never-recorded")).toEqual(privacyLists.neverRecorded);
     });
 
+    test("says whose records the never-recorded list covers", async ({ page }) => {
+      await page.goto(path);
+      const main = page.getByRole("main");
+      await expect(
+        main.getByRole("heading", { name: "Never recorded by the probe" }),
+      ).toBeVisible();
+      await expect(main).toContainText(/Cloudflare,[^.]*keeps\s+records\s+of\s+its\s+own/);
+      await main.getByRole("link", { name: /what Cloudflare keeps/i }).click();
+      await expect(page).toHaveURL(/\/privacy#cloudflare$/);
+      await expect(page.locator("#cloudflare")).toBeInViewport();
+    });
+
+    test("counts the backups in how long an observation is kept", async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole("main")).toContainText(
+        /backups\s+can\s+bring\s+(it|one)\s+back\s+for\s+30\s+more\s+days/,
+      );
+    });
+
     test("the pages carry their security headers", async ({ request }) => {
       const headers = (await request.get(path)).headers();
       expect(headers["content-type"]).toContain("text/html");
