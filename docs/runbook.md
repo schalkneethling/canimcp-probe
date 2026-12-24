@@ -107,6 +107,11 @@ A rollback does not undo a migration, and the next push to `main` deploys `main`
 bad commit too. Wrangler warns if a secret changed since that version. Stop there if the key was
 replaced because it leaked, because the rollback may bring the old key back.
 
+**Do not roll back to a version from before the `Reporter-Label` header (issue #46).** It ignores the
+header and stores those requests without their label, so a deletion by label cannot find them, and
+deploying `main` again does not add the label. Revert the bad commit on `main` instead, which keeps
+the header working.
+
 To replace `SESSION_ID_KEY`, which ends every session id handed out so far:
 
 ```bash

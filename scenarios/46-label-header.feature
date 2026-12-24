@@ -50,6 +50,12 @@ Feature: Sending the reporter label in a request header
     Given a preflight from an allowed origin
     Then the allowed request headers include reporter-label
 
+  # Test: test/tool-text.test.ts, "says when there is no label, era or shape"
+  Scenario: The tool says how to send a label
+    Given a request with no valid label
+    When the tool describes it
+    Then the reporter label line names the header and the path
+
   # Test: test/pages/pages.spec.ts, "the page names the header the probe reads, before the URL with the label in it"
   Scenario: The pages recommend the header
     Given the landing page

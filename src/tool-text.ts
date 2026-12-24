@@ -8,7 +8,10 @@ import type {
 } from "./observation.ts";
 import { forgetCommand } from "./forget.ts";
 import type { EncounterView } from "./encounter.ts";
+import { REPORTER_LABEL_HEADER } from "./edge.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
+
+const NO_LABEL = `(none; a client can send one in the ${REPORTER_LABEL_HEADER} header, or in the URL as /mcp/r/<label>)`;
 
 /**
  * What became of this request's row when the tool answered: stored, failed
@@ -56,7 +59,7 @@ export function describeObservation(
     ["HTTP method", observed.httpMethod],
     ["Accept", observed.accept],
     ["Origin", observed.origin],
-    ["Reporter label", observed.reporterLabel ?? "(none)"],
+    ["Reporter label", observed.reporterLabel ?? NO_LABEL],
     ["Shape id", observed.shapeId ?? "(none)"],
     // A tools/call row is stored before the tool answers, so this reports the
     // outcome, except in a batch, whose row is written after the reply. A row
