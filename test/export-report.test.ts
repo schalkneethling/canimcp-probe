@@ -101,6 +101,10 @@ describe("readRows, through wrangler and a local database", () => {
     await d1.dispose();
   });
 
+  beforeEach(async () => {
+    await d1.db.prepare("DELETE FROM observations").run();
+  });
+
   it("reads every row of the window once, in pages, as it was stored", async () => {
     const at = (receivedAt: string, observationId: string, more: Partial<Observation> = {}) =>
       modernRow({ receivedAt, observationId, ...more });
@@ -130,6 +134,24 @@ describe("readRows, through wrangler and a local database", () => {
     expect(await readRows(execute, window, 3)).toEqual(inside);
     // Two full pages, and an empty one that ends the read.
     expect(queries).toBe(3);
+  }, 60_000);
+
+  it("skips no row when one it has read is deleted between pages", async () => {
+    const rows = ["a", "b", "c", "d"].map((observationId) =>
+      modernRow({ receivedAt: "2026-12-20T10:00:00.000Z", observationId }),
+    );
+    const store = createD1Store(d1.db);
+    for (const row of rows) await store.add(row);
+
+    let queries = 0;
+    const execute = async (sql: string) => {
+      queries += 1;
+      if (queries === 2) {
+        await d1.db.prepare("DELETE FROM observations WHERE observation_id = 'a'").run();
+      }
+      return d1.executeJson(sql);
+    };
+    expect(await readRows(execute, window, 2)).toEqual(rows);
   }, 60_000);
 });
 

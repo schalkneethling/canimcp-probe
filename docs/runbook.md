@@ -128,21 +128,15 @@ and `reports/latest.json` and opens a pull request from the `observation-report`
 replaces a report that was not merged.
 
 **Decide issue #38 before you set this up.** A report is public from the moment the workflow pushes it,
-before anyone reviews it, and it holds two kinds of free text from a single reporter: the client's
-version, and values under the capability keys the MCP specification defines. Until the token below
-exists, every run fails without publishing anything.
+before anyone reviews it, and it holds free text that a single reporter can send: a client's version,
+its title when its name is published, and the keys and values nested under the capability keys the MCP
+specification defines. #38 covers only the nested values.
 
-Set it up once:
+Set it up once, in this order. The token comes last because it is what starts publication: without it,
+every run fails before it pushes anything. With the token but not the setting, a run would push the
+report and then fail to open its pull request.
 
-1. Create a second API token in the Cloudflare dashboard with one account permission, **D1: Read**,
-   limited to this one account. Do not reuse the deployment token, which can change the Worker. The
-   command prompts for the value:
-
-   ```bash
-   gh secret set CLOUDFLARE_D1_READ_TOKEN
-   ```
-
-2. Let workflows open pull requests. The desired state is in `.github/repository-controls.json`:
+1. Let workflows open pull requests. The desired state is in `.github/repository-controls.json`:
 
    ```bash
    node scripts/repository-controls.mjs --apply
@@ -150,6 +144,14 @@ Set it up once:
 
    GitHub's setting also lets a workflow approve pull requests. That gives nothing away here, because
    the ruleset on `main` requires checks and no approvals.
+
+2. Create a second API token in the Cloudflare dashboard with one account permission, **D1: Read**,
+   limited to this one account. Do not reuse the deployment token, which can change the Worker. The
+   command prompts for the value:
+
+   ```bash
+   gh secret set CLOUDFLARE_D1_READ_TOKEN
+   ```
 
 Start a run by hand, from `main` only:
 
@@ -245,7 +247,8 @@ later that day, on the merge of the pull request that added it, and succeeded.
 
 Run on 2026-12-24, with the owner's sign-in: `export-report.ts --out` and the row count query.
 
-Not run yet: `rollback`, `secret put`, `triggers deploy`, and three from "The weekly report":
-`gh secret set CLOUDFLARE_D1_READ_TOKEN`, `repository-controls.mjs --apply` for the pull request
-setting, and `gh workflow run export-report.yml`. Whoever runs one first updates this
-section.
+Not run yet: `rollback`, `secret put`, `triggers deploy`, and four for the weekly report:
+`repository-controls.mjs --apply` for the pull request setting,
+`gh secret set CLOUDFLARE_D1_READ_TOKEN`, `gh workflow run export-report.yml`, and
+`gh workflow disable export-report.yml`, which the report's pull request gives for a leaked value.
+Whoever runs one first updates this section.

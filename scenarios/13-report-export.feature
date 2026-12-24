@@ -43,6 +43,12 @@ Feature: Exporting the observation report
     When the export reads them through wrangler
     Then every row of the window is read once, and no row outside it
 
+  # Test: "skips no row when one it has read is deleted between pages"
+  Scenario: A deletion while the export runs
+    Given a row that is deleted after the export has read it
+    When the export reads the next page
+    Then it still reads every other row
+
   # Test: "covers the UTC days that are complete and that no purge has touched"
   Scenario: Which days a report covers
     Given a retention period of 90 days
