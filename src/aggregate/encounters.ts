@@ -63,22 +63,28 @@ const FALLBACK_WINDOW_MS = 60_000;
  * modern request from the same reporter label. Without a label nothing ties
  * the two together, so the answer is false, which the report gives as
  * "unknown".
+ *
+ * One pass in time order, so a label with thousands of refusals and thousands
+ * of sessions does not compare each with each.
  */
 export function fallbackDetector(rows: readonly Observation[]): (encounter: Encounter) => boolean {
-  const refusedAt = new Map<string, number[]>();
-  for (const row of rows) {
-    if (row.reporterLabel === null || !isRefusedModernRequest(row)) continue;
-    const times = refusedAt.get(row.reporterLabel) ?? [];
-    times.push(Date.parse(row.receivedAt));
-    refusedAt.set(row.reporterLabel, times);
-  }
-  return ({ kind, opening }) => {
-    if (kind !== "session" || opening.reporterLabel === null) return false;
-    const openedAt = Date.parse(opening.receivedAt);
-    return (refusedAt.get(opening.reporterLabel) ?? []).some(
-      (time) => time <= openedAt && openedAt - time <= FALLBACK_WINDOW_MS,
+  const events = rows
+    .filter((row) => row.reporterLabel !== null)
+    .map((row) => ({ row, time: Date.parse(row.receivedAt), refused: isRefusedModernRequest(row) }))
+    // In the same millisecond the refusal comes first, whatever order the rows were read in.
+    .toSorted(
+      (left, right) => left.time - right.time || Number(right.refused) - Number(left.refused),
     );
-  };
+  const lastRefusal = new Map<string | null, number>();
+  const fellBack = new Set<Observation>();
+  for (const { row, time, refused } of events) {
+    if (refused) lastRefusal.set(row.reporterLabel, time);
+    const refusedAt = lastRefusal.get(row.reporterLabel);
+    if (opensSession(row) && refusedAt !== undefined && time - refusedAt <= FALLBACK_WINDOW_MS) {
+      fellBack.add(row);
+    }
+  }
+  return ({ opening }) => fellBack.has(opening);
 }
 
 /**

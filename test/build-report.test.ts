@@ -205,6 +205,18 @@ describe("methods", () => {
     expect(shape.requests).toBe(2);
   });
 
+  it("credits a call to a reporter only when it came from the session's own label", async () => {
+    const shape = await onlyShapeOf(
+      initializeRow("one", { reporterLabel: ALICE }),
+      sessionRow("one", "tools/call", { reporterLabel: ALICE }),
+      // Alice's calls again, in the session Bob opened.
+      initializeRow("two", { reporterLabel: BOB }),
+      sessionRow("two", "tools/call", { reporterLabel: ALICE }),
+    );
+    expect(shape.reporters).toBe(2);
+    expect(shape.methods["tools/call"]).toEqual({ requests: 2, reporters: 1 });
+  });
+
   it("takes a session's label from its initialize, so one session cannot pose as two", async () => {
     const shape = await onlyShapeOf(
       initializeRow("one", { reporterLabel: ALICE }),
@@ -294,6 +306,21 @@ describe("fellBackFromModern", () => {
       expect(shape?.fellBackFromModern).toBe(true);
     },
   );
+
+  it("does not depend on row order when both arrive in the same millisecond", async () => {
+    const shape = await legacyShapeOf(initializeAt("10:00:00"), rejectedAt("10:00:00"));
+    expect(shape?.fellBackFromModern).toBe(true);
+  });
+
+  it("looks at the latest refusal before the session", async () => {
+    const shape = await legacyShapeOf(
+      rejectedAt("10:00:50"),
+      initializeAt("10:01:20"),
+      rejectedAt("10:00:00"),
+      rejectedAt("10:02:00"),
+    );
+    expect(shape?.fellBackFromModern).toBe(true);
+  });
 
   it("is true when any one of the shape's sessions fell back", async () => {
     const shape = await legacyShapeOf(

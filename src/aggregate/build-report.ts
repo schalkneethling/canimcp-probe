@@ -132,20 +132,28 @@ function clientsOf(groups: readonly Group[]): ObservationReport["clients"] {
 const labelsOf = (encounters: readonly Encounter[]) =>
   new Set(encounters.flatMap(({ opening }) => opening.reporterLabel ?? []));
 
+/**
+ * A call counts for a reporter only when its own label is the one that opened
+ * the session, so calls sent under one label in another label's session never
+ * count as a second reporter.
+ */
 function methodsOf(encounters: readonly Encounter[]): ReportMethods {
-  const sent = encounters.flatMap((encounter) =>
-    encounter.rows
+  const calls = encounters.flatMap(({ opening, rows }) =>
+    rows
       .filter((row) => row.method !== null)
-      .map((row) => ({ encounter, name: methodNameOf(row.method) })),
+      .map((row) => ({
+        name: methodNameOf(row.method),
+        label: row.reporterLabel === opening.reporterLabel ? row.reporterLabel : null,
+      })),
   );
   const methods: ReportMethods = {};
   // In the schema's order, so the same counts always give the same bytes.
   for (const name of METHOD_NAMES) {
-    const calls = sent.filter((call) => call.name === name);
-    if (calls.length === 0) continue;
+    const matching = calls.filter((call) => call.name === name);
+    if (matching.length === 0) continue;
     methods[name] = {
-      requests: calls.length,
-      reporters: labelsOf(calls.map((call) => call.encounter)).size,
+      requests: matching.length,
+      reporters: new Set(matching.flatMap(({ label }) => label ?? [])).size,
     };
   }
   return methods;
