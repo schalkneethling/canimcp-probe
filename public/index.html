@@ -104,7 +104,7 @@ Reporter label: my_label-01</code></pre>
         <h2>What is stored</h2>
         <p>
           The probe keeps a record of most requests to the endpoint, and deletes each one after 90
-          days. The
+          days. The database's backups can bring one back for 30 more days. The
           <a href="/privacy">privacy notice</a> explains why, and how to delete what you sent.
         </p>
         <div class="ledger">
@@ -142,7 +142,7 @@ Reporter label: my_label-01</code></pre>
             </ul>
           </div>
           <div>
-            <h3>Never recorded</h3>
+            <h3>Never recorded by the probe</h3>
             <ul class="struck" id="never-recorded">
               <li>IP address, or any hash of it</li>
               <li>User-Agent</li>
@@ -154,6 +154,11 @@ Reporter label: my_label-01</code></pre>
                 tool arguments, or any other part of a request body beyond the declarations above
               </li>
             </ul>
+            <p>
+              Cloudflare, which hosts the probe, keeps records of its own. They can include your IP
+              address, your user agent and the URL, with your reporter label if you use one. See
+              <a href="/privacy#cloudflare">what Cloudflare keeps</a>.
+            </p>
           </div>
         </div>
       </section>

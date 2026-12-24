@@ -47,6 +47,16 @@ Feature: A developer can add the probe, and see what it keeps, from its pages al
     When the pages are rendered
     Then both lists on each page equal the lists the code uses, item for item
 
+  # Test: "says whose records the never-recorded list covers" and "counts the
+  # backups in how long an observation is kept". Both points come from Brandon's
+  # review in blues/canimcp#32.
+  Scenario: The never-recorded list does not hide what Cloudflare keeps
+    Given either page
+    When someone reads only the lists and the summary
+    Then the list is headed "Never recorded by the probe"
+    And the line below it names Cloudflare's records and links to that section of the notice
+    And the summary says backups can bring an observation back for 30 more days
+
   # Test: "the privacy notice states retention, backups and publication truthfully"
   Scenario: What the privacy notice must and must not say
     Given the privacy notice

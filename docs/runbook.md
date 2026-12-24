@@ -133,7 +133,7 @@ address. Do not save it.
 
 Cloudflare keeps other records that this setting does not affect. **Security Analytics** and
 **Security Events** for the `browser-compat.dev` zone hold sampled requests with IP address, URL and
-user agent for up to 31 days. The privacy notice promises to use them only to investigate abuse or a
+user agent for at least 31 days. The privacy notice promises to use them only to investigate abuse or a
 fault, and never to link a label or an observation to an address. A label is also all `/forget`
 needs to delete that reporter's rows, so do not give anyone else access to these records.
 
