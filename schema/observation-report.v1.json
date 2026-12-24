@@ -562,7 +562,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "For each JSON-RPC method, how many requests carried it and how many distinct reporter labels sent it. The per-method reporters count is what corroborates a feature derived from a method, because two labels that send the same shape need not call the same methods. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name. A request with no single method, such as a GET or a batch, is counted only in the shape's requests."
+      "description": "For each JSON-RPC method, how many requests carried it and how many distinct reporter labels sent it in an encounter they opened. A legacy call whose label differs from the one on its session's initialize, or that has a label when the initialize did not, is counted only in requests, so keep one endpoint path for a whole session. The per-method reporters count is what corroborates a feature derived from a method, because two labels that send the same shape need not call the same methods. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name. A request with no single method, such as a GET or a batch, and a request the probe refused before routing it, are counted only in the shape's requests."
     },
     "transport": {
       "type": "object",

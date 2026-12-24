@@ -135,12 +135,14 @@ const labelsOf = (encounters: readonly Encounter[]) =>
 /**
  * A call counts for a reporter only when its own label is the one that opened
  * the session, so calls sent under one label in another label's session never
- * count as a second reporter.
+ * count as a second reporter. A request the classifier refused counts for no
+ * method: it can be a modern request that carries a legacy session's id, which
+ * says nothing about what the legacy client calls.
  */
 function methodsOf(encounters: readonly Encounter[]): ReportMethods {
   const calls = encounters.flatMap(({ opening, rows }) =>
     rows
-      .filter((row) => row.method !== null)
+      .filter(({ method, classification }) => method !== null && isRouted(classification))
       .map((row) => ({
         name: methodNameOf(row.method),
         label: row.reporterLabel === opening.reporterLabel ? row.reporterLabel : null,
@@ -158,6 +160,9 @@ function methodsOf(encounters: readonly Encounter[]): ReportMethods {
   }
   return methods;
 }
+
+const isRouted = ({ kind }: Observation["classification"]) =>
+  kind === "legacy" || kind === "modern";
 
 const methodNameOf = (method: Observation["method"]): MethodName =>
   METHOD_NAMES.find((name) => name === method) ?? "other";

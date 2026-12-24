@@ -217,6 +217,23 @@ describe("methods", () => {
     expect(shape.methods["tools/call"]).toEqual({ requests: 2, reporters: 1 });
   });
 
+  it("counts a request the classifier refused only in requests", async () => {
+    const refused = sessionRow("one", "tools/call", {
+      reporterLabel: ALICE,
+      era: null,
+      classification: {
+        kind: "reject",
+        rung: "envelope",
+        cell: "envelope-invalid",
+        code: -32602,
+        httpStatus: 400,
+      },
+    });
+    const shape = await onlyShapeOf(initializeRow("one", { reporterLabel: ALICE }), refused);
+    expect(shape.requests).toBe(2);
+    expect(shape.methods).toEqual({ initialize: { requests: 1, reporters: 1 } });
+  });
+
   it("takes a session's label from its initialize, so one session cannot pose as two", async () => {
     const shape = await onlyShapeOf(
       initializeRow("one", { reporterLabel: ALICE }),

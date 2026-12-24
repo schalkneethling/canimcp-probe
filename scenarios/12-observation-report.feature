@@ -80,6 +80,19 @@ Feature: Stored rows become a versioned observation report
     Then the shape has reporters 2
     And tools/call has requests 2 and reporters 1
 
+  # Test: build-report, "credits a call to a reporter only when it came from the session's own label"
+  Scenario: A call from another label's session adds no reporter
+    Given two labels that each opened a session with the same declaration
+    When only the first label calls tools/call, once in each session
+    Then tools/call has requests 2 and reporters 1
+
+  # Test: build-report, "counts a request the classifier refused only in requests"
+  Scenario: A refused request is no evidence of a method
+    Given a legacy session
+    When a tools/call the classifier refuses carries that session's id
+    Then the shape's requests include it
+    And the shape has no tools/call entry
+
   # Test: build-report, "counts a client's reporters across all of its versions"
   Scenario: A client's reporters are counted across its versions
     Given two versions of one client from one reporter label
