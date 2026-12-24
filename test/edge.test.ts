@@ -88,6 +88,37 @@ describe("routing", () => {
       expect(serialisedStore(harness.store)).not.toContain(label);
     },
   );
+
+  const labelStoredFor = async (path: string, header: string) => {
+    const harness = createHarness();
+    const response = await harness.serve(
+      describeObservationCall({ path, headers: { "Reporter-Label": header } }),
+    );
+    await response.text();
+    await harness.settle();
+    expect(response.status).toBe(200);
+    expect(harness.store.rows()).toHaveLength(1);
+    return harness.store.rows()[0]?.reporterLabel;
+  };
+
+  it("records a reporter label sent in the Reporter-Label header", async () => {
+    expect(await labelStoredFor("/mcp", "my_label-01")).toBe("my_label-01");
+  });
+
+  it.each(["", "short", "has.a.dot", "x".repeat(33), "label-aaaa, label-bbbb"])(
+    "treats the header value %j as absent and still serves the request",
+    async (header) => {
+      expect(await labelStoredFor("/mcp", header)).toBeNull();
+    },
+  );
+
+  it("uses the header when the path carries another label", async () => {
+    expect(await labelStoredFor("/mcp/r/label-path", "label-header")).toBe("label-header");
+  });
+
+  it("uses the path when the header's label is malformed", async () => {
+    expect(await labelStoredFor("/mcp/r/label-path", "short")).toBe("label-path");
+  });
 });
 
 describe("Origin", () => {
@@ -146,7 +177,7 @@ describe("preflight", () => {
       },
     });
 
-  it("answers an allowed Origin with 204 and the headers ADR-0001 evidence 6 lists", async () => {
+  it("answers an allowed Origin with 204, the headers ADR-0001 evidence 6 lists and the label header", async () => {
     const harness = createHarness();
     const response = await harness.serve(preflight("https://inspector.example.test"));
     await harness.settle();
@@ -156,7 +187,7 @@ describe("preflight", () => {
       "access-control-allow-origin": "https://inspector.example.test",
       "access-control-allow-methods": "POST",
       "access-control-allow-headers":
-        "content-type, accept, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id",
+        "content-type, accept, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id, reporter-label",
       "access-control-expose-headers": "mcp-session-id, retry-after",
       "access-control-max-age": "600",
       vary: "Origin",

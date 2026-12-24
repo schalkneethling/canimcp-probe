@@ -107,6 +107,11 @@ A rollback does not undo a migration, and the next push to `main` deploys `main`
 bad commit too. Wrangler warns if a secret changed since that version. Stop there if the key was
 replaced because it leaked, because the rollback may bring the old key back.
 
+**Do not roll back to a version from before the `Reporter-Label` header (issue #46).** It ignores the
+header and stores those requests without their label, so a deletion by label cannot find them, and
+deploying `main` again does not add the label. Revert the bad commit on `main` instead, which keeps
+the header working.
+
 To replace `SESSION_ID_KEY`, which ends every session id handed out so far:
 
 ```bash
@@ -129,12 +134,13 @@ pnpm exec wrangler tail canimcp-probe --format json | jq -r '.logs[].message[]'
 ```
 
 Keep the `jq` filter. The unfiltered output holds each request's URL and headers, including the IP
-address. Do not save it.
+address and any reporter label. Do not save it.
 
 Cloudflare keeps other records that this setting does not affect. **Security Analytics** and
 **Security Events** for the `browser-compat.dev` zone hold sampled requests with IP address, URL and
 user agent for at least 31 days. The privacy notice promises to use them only to investigate abuse or a
-fault, and never to link a label or an observation to an address. A label is also all `/forget`
+fault, and never to link a label or an observation to an address. A label sent in the `Reporter-Label`
+header is not in the URL, but one sent in the path is. A label is also all `/forget`
 needs to delete that reporter's rows, so do not give anyone else access to these records.
 
 ### The check behind this

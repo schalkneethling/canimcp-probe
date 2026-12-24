@@ -58,6 +58,31 @@ describe("POST /forget", () => {
     expect(harness.store.rows().map((row) => row.reporterLabel)).toEqual([OTHER_LABEL, null]);
   });
 
+  it("deletes rows whose label came in the Reporter-Label header, and ignores that header itself", async () => {
+    const keys: string[] = [];
+    const harness = await harnessWith([`/mcp/r/${OTHER_LABEL}`], {
+      limiterFor: () => ({
+        allows: async (key) => {
+          keys.push(key);
+          return true;
+        },
+      }),
+    });
+    const labelled = describeObservationCall({ headers: { "Reporter-Label": LABEL } });
+    await (await harness.serve(labelled)).text();
+    await harness.settle();
+
+    keys.length = 0;
+    const response = await harness.serve(
+      forget({ reporter_label: LABEL }, { "Reporter-Label": OTHER_LABEL }),
+    );
+
+    expect(response.status).toBe(204);
+    // A limited label must not be able to block a deletion.
+    expect(keys).toEqual([expect.stringMatching(/^forget:/)]);
+    expect(harness.store.rows().map((row) => row.reporterLabel)).toEqual([OTHER_LABEL]);
+  });
+
   it("answers an unknown id, a malformed id and a label with no rows identically", async () => {
     const harness = await harnessWith(["/mcp"]);
     const answers: unknown[] = [];

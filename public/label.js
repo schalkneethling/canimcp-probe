@@ -13,6 +13,7 @@ function makeLabel() {
 byId("make-label").addEventListener("click", () => {
   const label = makeLabel();
   byId("label").value = label;
+  byId("label-header").value = byId("header-line").textContent.replace("YOUR_LABEL", label);
   byId("label-endpoint").value = `${byId("endpoint").textContent.trim()}/r/${label}`;
   byId("label-fields").hidden = false;
   byId("label-status").textContent = `Your new reporter label is ${label}`;

@@ -27,7 +27,7 @@ Feature: A developer can add the probe, and see what it keeps, from its pages al
     Given JavaScript is enabled and nothing has been announced
     When the label button is activated by keyboard
     Then a label matching ^[A-Za-z0-9_-]{16}$ is announced in a polite live region
-    And the label and the endpoint URL that holds it are in selectable text fields
+    And the label, the request header and the endpoint URL that hold it are in selectable text fields
 
   # Tests: "has no accessibility violations", "does not scroll sideways on a narrow screen"
   Scenario: Accessibility in both colour schemes

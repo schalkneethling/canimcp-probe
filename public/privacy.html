@@ -67,7 +67,9 @@
                 negotiated
               </li>
               <li>the date and time the request arrived</li>
-              <li>an optional reporter label, from the endpoint path</li>
+              <li>
+                an optional reporter label, from the Reporter-Label header or the endpoint path
+              </li>
               <li>a random observation id</li>
               <li>
                 the session id the probe minted, used as the encounter id that joins a legacy
@@ -90,7 +92,8 @@
             </ul>
             <p>
               Cloudflare, which hosts the probe, keeps records of its own. They can include your IP
-              address, your user agent and the URL, with your reporter label if you use one. See
+              address, your user agent and the URL, with your reporter label if you put it there.
+              See
               <a href="#cloudflare">what Cloudflare keeps</a>.
             </p>
           </div>
@@ -162,15 +165,16 @@
         <h2>Who else handles the data</h2>
         <p>
           Cloudflare hosts the probe and its database, as a processor. To deliver a request,
-          Cloudflare sees its connection details, such as your IP address and the URL, which
-          includes your reporter label if you use one. Its rate limiter also keeps a short-lived
-          count for your address and your label. The probe does not store the address, and its logs
-          are not stored.
+          Cloudflare sees its connection details, such as your IP address and the URL, and the
+          reporter label if you use one. Its rate limiter also keeps a short-lived count for your
+          address and your label. The probe does not store the address, and its logs are not stored.
         </p>
         <p>
           Cloudflare also keeps its own traffic and security records for the domain, for at least 31
           days, and documents no setting that turns them off or shortens that. They hold a sample of
-          requests, with the IP address, the URL and the user agent. The operator can open them in
+          requests, with the IP address, the URL and the user agent. A reporter label in the URL is
+          recorded with it, so send yours in the
+          <code>Reporter-Label</code> header if your client can. The operator can open them in
           Cloudflare's dashboard and will use them only to investigate abuse or a fault, never to
           link a label or an observation to an address. Deleting your observations does not remove
           them.

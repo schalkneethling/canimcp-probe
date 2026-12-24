@@ -166,7 +166,9 @@ describe("tool text for every stored form", () => {
 
   it("says when there is no label, era or shape", () => {
     const lines = linesFor({ reporterLabel: null, era: null, shapeId: null });
-    expect(lines).toContain("Reporter label: (none)");
+    expect(lines).toContain(
+      "Reporter label: (none; a client can send one in the Reporter-Label header, or in the URL as /mcp/r/<label>)",
+    );
     expect(lines).toContain("Era: (not known)");
     expect(lines).toContain("Shape id: (none)");
   });

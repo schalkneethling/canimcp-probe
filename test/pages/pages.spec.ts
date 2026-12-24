@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { routeOf } from "../../src/edge.ts";
+import { REPORTER_LABEL_HEADER, routeOf } from "../../src/edge.ts";
 import { forgetCommand } from "../../src/forget.ts";
 import privacyLists from "../../src/privacy-lists.json" with { type: "json" };
 import { REPORT_SCHEMA_URL } from "../../src/report/schema.ts";
@@ -58,6 +58,24 @@ test("the command on the page makes a label the probe accepts", async ({ page })
   }
 });
 
+test("the page names the header the probe reads, before the URL with the label in it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const header = main.getByText(`${REPORTER_LABEL_HEADER}: YOUR_LABEL`, { exact: true });
+  const url = main.getByText(`${await endpointOf(page)}/r/YOUR_LABEL`, { exact: true });
+  await expect(header).toBeVisible();
+  const [headerBox, urlBox] = [await header.boundingBox(), await url.boundingBox()];
+  expect(headerBox!.y).toBeLessThan(urlBox!.y);
+  await expect(main).toContainText(/keeps\s+the\s+label\s+out\s+of\s+the\s+URL/);
+
+  await page.goto("/privacy");
+  await expect(page.locator("#cloudflare")).toContainText(
+    /label\s+in\s+the\s+URL\s+is\s+recorded\s+with\s+it,\s+so\s+send\s+yours\s+in\s+the\s+Reporter-Label\s+header/,
+  );
+});
+
 test("the button makes a reporter label from the keyboard", async ({ page }) => {
   await page.goto("/");
   const button = page.getByRole("button", { name: "Make a reporter label" });
@@ -75,6 +93,9 @@ test("the button makes a reporter label from the keyboard", async ({ page }) => 
   await expect(field).toHaveJSProperty("readOnly", true);
   const first = await field.inputValue();
   await expect(status).toContainText(first);
+  await expect(page.getByLabel("Your request header")).toHaveValue(
+    `${REPORTER_LABEL_HEADER}: ${first}`,
+  );
   await expect(page.getByLabel("Your endpoint URL")).toHaveValue(
     `${await endpointOf(page)}/r/${first}`,
   );

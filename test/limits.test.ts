@@ -278,6 +278,21 @@ describe("the daily caps", () => {
     expect(alert.mock.calls).toEqual([[GLOBAL_CAP_ALERT]]);
   });
 
+  it("counts a label the same in the header and in the path", async () => {
+    const { limiter, keys } = stubLimiter(() => false);
+    const harness = createHarness({ caps: { label: 1, global: 10 }, limiterFor: () => limiter });
+    const inPath = await harness.serve(describeObservationCall({ path: "/mcp/r/label-aaaa" }));
+    expect(await toolText(inPath)).not.toContain("Stored: no (daily cap)");
+    const inHeader = await harness.serve(
+      describeObservationCall({ headers: { "Reporter-Label": "label-aaaa" } }),
+    );
+    expect(await toolText(inHeader)).toContain("Stored: no (daily cap)");
+    await harness.settle();
+
+    expect(harness.store.rows()).toHaveLength(1);
+    expect(keys.filter((key) => key === "label:label-aaaa")).toHaveLength(2);
+  });
+
   it("logs the alert as one fixed JSON line by default", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const harness = createHarness({ caps: { label: 10, global: 0 } });
