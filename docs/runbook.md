@@ -121,6 +121,61 @@ openssl rand -hex 32 | pnpm exec wrangler secret put SESSION_ID_KEY
 Cloudflare can refuse this right after a rollback, because the latest version is then not the
 deployed one. Deploy again first.
 
+## The weekly report
+
+`.github/workflows/export-report.yml` runs every Monday at 04:41 UTC. It writes `reports/<date>.json`
+and `reports/latest.json` and opens a pull request from the `observation-report` branch. A later run
+replaces a report that was not merged.
+
+**Decide issue #38 before you set this up.** A report is public from the moment the workflow pushes it,
+before anyone reviews it, and it holds two kinds of free text from a single reporter: the client's
+version, and values under the capability keys the MCP specification defines. Until the token below
+exists, every run fails without publishing anything.
+
+Set it up once:
+
+1. Create a second API token in the Cloudflare dashboard with one account permission, **D1: Read**,
+   limited to this one account. Do not reuse the deployment token, which can change the Worker. The
+   command prompts for the value:
+
+   ```bash
+   gh secret set CLOUDFLARE_D1_READ_TOKEN
+   ```
+
+2. Let workflows open pull requests. The desired state is in `.github/repository-controls.json`:
+
+   ```bash
+   node scripts/repository-controls.mjs --apply
+   ```
+
+   GitHub's setting also lets a workflow approve pull requests. That gives nothing away here, because
+   the ruleset on `main` requires checks and no approvals.
+
+Start a run by hand, from `main` only:
+
+```bash
+gh workflow run export-report.yml
+```
+
+On the pull request, select **Approve workflows to run**, because GitHub does not start checks on its
+own for a pull request a workflow opened. Then read the diff of `reports/latest.json` and merge it.
+
+To build a report yourself, with your own wrangler sign-in, without touching `reports/`:
+
+```bash
+node scripts/export-report.ts --out /tmp/canimcp-probe-report
+```
+
+When a run fails, its log shows only an error code, on purpose. Run the same command yourself, and if
+wrangler is what failed, run a query directly to see its message:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS rows_stored FROM observations"
+```
+
+GitHub turns a schedule off after 60 days without activity in the repository. The **Actions** tab then
+offers to turn it back on.
+
 ## What the logs contain
 
 **The probe's logs are not stored.** Workers Logs are off in `wrangler.jsonc`, and must stay off: Cloudflare adds
@@ -188,5 +243,9 @@ Run on 2026-12-23 for the first production deployment: every command under "Firs
 `/forget`. The owner created the configuration rule and the GitHub secrets. `deploy.yml` first ran
 later that day, on the merge of the pull request that added it, and succeeded.
 
-Not run yet: `rollback`, `secret put` and `triggers deploy`. Whoever runs one first updates this
+Run on 2026-12-24, with the owner's sign-in: `export-report.ts --out` and the row count query.
+
+Not run yet: `rollback`, `secret put`, `triggers deploy`, and three from "The weekly report":
+`gh secret set CLOUDFLARE_D1_READ_TOKEN`, `repository-controls.mjs --apply` for the pull request
+setting, and `gh workflow run export-report.yml`. Whoever runs one first updates this
 section.

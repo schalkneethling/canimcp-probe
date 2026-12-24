@@ -10,6 +10,7 @@ import {
   type ReportTransport,
 } from "../report/schema.ts";
 import { encountersOf, fallbackDetector, type Encounter } from "./encounters.ts";
+import { PublicError } from "./public-error.ts";
 import { publisherFor, type PublishedFields } from "./publication.ts";
 
 export type ReportContext = {
@@ -87,7 +88,7 @@ function validated(report: ObservationReport): ObservationReport {
   const result = observationReport.safeParse(report);
   if (result.success) return report;
   const places = new Set(result.error.issues.map(({ path }) => path.slice(0, 3).join(".")));
-  throw new Error(`The report does not match its schema at ${[...places].join(", ")}`);
+  throw new PublicError(`The report does not match its schema at ${[...places].join(", ")}`);
 }
 
 function shapeOf(group: Group, fellBack: (encounter: Encounter) => boolean): ReportShape {

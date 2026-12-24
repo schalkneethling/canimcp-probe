@@ -17,6 +17,7 @@
     "knip": "knip",
     "lint:html": "node scripts/lint-html.mjs \"**/*.html\"",
     "env:load": "varlock load",
+    "report:export": "vpx ./scripts/export-report.ts",
     "schema:write": "vpx ./scripts/write-report-schema.ts",
     "test:pages": "playwright test",
     "test:mutation": "stryker run",

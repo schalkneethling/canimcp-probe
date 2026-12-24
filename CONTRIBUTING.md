@@ -77,6 +77,10 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
   field another meaning; that needs version 2.
 - `src/aggregate/` turns stored rows into a report. It is not part of the Worker. Its
   `known-names.ts` holds the client names and extension ids a report may publish from one reporter.
+- `scripts/export-report.ts` reads the deployed probe's rows and writes `reports/`. Its log is public,
+  so print only counts and the message of a `PublicError`. `test/fixtures/golden-report.json` is the
+  report for `test/fixtures/observations-dump.json`, byte for byte: when a change to the report is
+  intended, check the new golden file by hand.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
 - `docs/runbook.md` says how the probe is deployed, and how to read its live logs.

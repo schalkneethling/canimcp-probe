@@ -7,7 +7,7 @@ import type { ObservationStore } from "./store.ts";
  * it. JSON columns hold JSON text, never SQL NULL, so a StoredString keeps the
  * difference between null, a string and a marker object.
  */
-type ObservationRow = {
+export type ObservationRow = {
   observation_id: string;
   received_at: string;
   reporter_label: string | null;
@@ -203,7 +203,7 @@ export function createD1Store(db: D1Database, caps: DailyCaps = DAILY_CAPS): Obs
  * A stored row back as an Observation. The columns were written by `add` from
  * an Observation, so their values are trusted to have its types.
  */
-function observationOf(row: ObservationRow): Observation {
+export function observationOf(row: ObservationRow): Observation {
   return {
     observationId: row.observation_id,
     receivedAt: row.received_at,

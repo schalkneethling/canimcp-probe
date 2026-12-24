@@ -208,6 +208,10 @@ test("the privacy notice states retention, backups and publication truthfully", 
   await expect(main).toContainText(
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
   );
+  // The report export reads rows on a GitHub Actions runner (issue #13).
+  await expect(page.locator("#github")).toContainText(
+    /reads\s+the\s+stored\s+observations,\s+with\s+their\s+reporter\s+labels,\s+on\s+a\s+temporary\s+machine/,
+  );
   // The global count survives either deletion, and it can hold a deleted row's id.
   await expect(main).toContainText(
     /After\s+either\s+deletion,\s+a\s+daily\s+count\s+can\s+hold\s+the\s+id\s+of\s+a\s+deleted\s+observation\s+until\s+the\s+first\s+purge\s+after\s+that\s+count's\s+day\s+ends/,
