@@ -68,7 +68,7 @@ export function describeObservation(
           ["Retention", RETENTION_TEXT[storage](retentionDays)],
           ["Delete this observation", forgetCommand(forgetUrl, observed.observationId)],
         ] satisfies [string, string][])),
-    ["Never recorded", privacyLists.neverRecorded.join("; ")],
+    ["Never recorded by the probe", privacyLists.neverRecorded.join("; ")],
   ];
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
 }
