@@ -17,6 +17,7 @@
     "knip": "knip",
     "lint:html": "node scripts/lint-html.mjs \"**/*.html\"",
     "env:load": "varlock load",
+    "schema:write": "vpx ./scripts/write-report-schema.ts",
     "test:pages": "playwright test",
     "test:mutation": "stryker run",
     "repo:controls:check": "node scripts/repository-controls.mjs",
@@ -33,6 +34,8 @@
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "26.6.11",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "html-validate": "^11.28.0",
     "knip": "^6.55.0",
     "stylelint": "^18.2.0",
@@ -43,7 +46,8 @@
     "typescript": "~7.0.2",
     "varlock": "^1.26.0",
     "vite-plus": "catalog:",
-    "wrangler": "4.172.1"
+    "wrangler": "4.172.1",
+    "zod": "4.6.7"
   },
   "devEngines": {
     "packageManager": {

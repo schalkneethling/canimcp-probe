@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { routeOf } from "../../src/edge.ts";
 import { forgetCommand } from "../../src/forget.ts";
 import privacyLists from "../../src/privacy-lists.json" with { type: "json" };
+import { REPORT_SCHEMA_URL } from "../../src/report/schema.ts";
 import { retentionDaysOf } from "../../src/retention.ts";
 
 const PAGES = [
@@ -179,6 +180,10 @@ test("the privacy notice states retention, backups and publication truthfully", 
   await expect(main).toContainText(/Time Travel[^.]*30 days/);
   await expect(main).toContainText(/cannot be retracted/);
   await expect(main).toContainText(/persistent pseudonymous identifier/);
+  await expect(main).toContainText(/name\s+and\s+title\s+are\s+published\s+only\s+if/);
+  await expect(main).toContainText(
+    /name\s+of\s+an\s+extension[^.]*published\s+only\s+if\s+it\s+is\s+a\s+known\s+extension,\s+or\s+if\s+at\s+least\s+two\s+reporter\s+labels\s+sent\s+it/,
+  );
   await expect(main).toContainText(
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
   );
@@ -221,4 +226,11 @@ test("the Worker still answers every other path", async ({ request }) => {
   expect(readFileSync("wrangler.jsonc", "utf8")).toContain(
     '"run_worker_first": ["/mcp", "/mcp/*", "/forget"]',
   );
+});
+
+test("serves the report schema at its $id", async ({ request }) => {
+  const response = await request.get(new URL(REPORT_SCHEMA_URL).pathname);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("application/json");
+  expect(((await response.json()) as { $id: string }).$id).toBe(REPORT_SCHEMA_URL);
 });

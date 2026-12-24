@@ -1,5 +1,5 @@
 // Validates docs/sample-observation-report.json against
-// docs/observation-report.schema.json with Ajv (draft-07, allErrors), the
+// schema/observation-report.v1.json with Ajv (draft-07, allErrors), the
 // check the issue #3 acceptance criteria name. Exit code 0 when it passes.
 import { readFileSync } from "node:fs";
 import { compileReportValidator } from "./report-validator.ts";
@@ -11,7 +11,7 @@ const report: unknown = JSON.parse(
 const validate = compileReportValidator();
 if (validate(report)) {
   console.log(
-    "docs/sample-observation-report.json is valid against docs/observation-report.schema.json",
+    "docs/sample-observation-report.json is valid against schema/observation-report.v1.json",
   );
 } else {
   console.error(JSON.stringify(validate.errors, null, 2));

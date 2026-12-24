@@ -71,6 +71,12 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
   `src/privacy-lists.json` changes, change the lists on both pages too: `test/pages/` fails until
   they match. The pages state the address in `wrangler.jsonc`, and `test/deployment.test.ts` keeps
   the two in step.
+- `src/report/schema.ts` defines the observation report once, in Zod. Its JSON Schema is generated
+  into `schema/` and `public/schema/`: run `vp run schema:write` after a change, and never edit the
+  JSON. A published version never changes in a way that makes an older report invalid or gives a
+  field another meaning; that needs version 2.
+- `src/aggregate/` turns stored rows into a report. It is not part of the Worker. Its
+  `known-names.ts` holds the client names and extension ids a report may publish from one reporter.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
 - `docs/runbook.md` says how the probe is deployed, and how to read its live logs.
