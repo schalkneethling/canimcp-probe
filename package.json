@@ -26,7 +26,7 @@
     "quality": "vp check && vp test --passWithNoTests && pnpm lint:styles && pnpm lint:html && pnpm knip && pnpm env:load"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1"
+    "@modelcontextprotocol/server": "2.6.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
