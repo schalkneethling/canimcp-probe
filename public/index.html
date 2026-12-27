@@ -49,6 +49,12 @@
           </li>
         </ol>
         <p>There is nothing to install, and you need no account or key.</p>
+        <p>
+          For steps for Claude Code, Cursor and other clients, read
+          <a href="https://github.com/schalkneethling/canimcp-probe/blob/main/docs/add-the-probe.md"
+            >how to add the probe</a
+          >.
+        </p>
       </section>
 
       <section>
@@ -95,12 +101,12 @@ Reporter label: my_label-01</code></pre>
         </p>
         <pre><code id="label-command">openssl rand -base64 12 | tr '+/' '-_'</code></pre>
         <p>If your client lets you set request headers, send the label in this one:</p>
-        <pre><code id="header-line">Reporter-Label: YOUR_LABEL</code></pre>
+        <pre><code id="header-line">Reporter-Label: &lt;your-label&gt;</code></pre>
         <p>
           That keeps the label out of the URL, which Cloudflare records. If your client cannot set
           headers, put the label after <code>/r/</code> in the URL instead:
         </p>
-        <pre><code>https://canimcp-probe.browser-compat.dev/mcp/r/YOUR_LABEL</code></pre>
+        <pre><code>https://canimcp-probe.browser-compat.dev/mcp/r/&lt;your-label&gt;</code></pre>
         <p>
           Keep the label to yourself, because anyone who knows it can delete your observations. The
           button makes it in your browser and sends it nowhere until you use it.

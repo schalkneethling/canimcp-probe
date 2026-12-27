@@ -1,6 +1,7 @@
 # Runbook
 
-How the probe is deployed, and how to see what it is doing. The probe runs as one Cloudflare
+How the probe is deployed, how to see what it is doing, how to export a report and delete rows, and
+what to do [if a stored row holds something it should not](#if-a-stored-row-holds-something-it-should-not). The probe runs as one Cloudflare
 Worker with one D1 database at `https://canimcp-probe.browser-compat.dev`.
 
 Run every command from the repository root after `vp install`. Wrangler uses your own sign-in
@@ -184,6 +185,178 @@ pnpm exec wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS rows_sto
 GitHub turns a schedule off after 60 days without activity in the repository. The **Actions** tab then
 offers to turn it back on.
 
+## Delete rows
+
+A developer deletes their own rows with `/forget`, which needs only the id or the label
+([the guide](add-the-probe.md#delete-what-you-sent) gives the commands). Use these commands when they
+ask you to do it, or in an incident.
+
+`changes` in the output of a `DELETE` is the number of rows deleted. Set this first, or wrangler writes
+the rows and values it handles to a log file on your machine:
+
+```bash
+export WRANGLER_WRITE_LOGS=false
+```
+
+### By observation id
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM observations WHERE observation_id = 'OBSERVATION_ID'"
+```
+
+This deletes one request. A client that connects sends several, so also delete by session or by label if
+the row has one.
+
+### By reporter label
+
+This also deletes the label's daily counts, as `/forget` does:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM observations WHERE reporter_label = 'REPORTER_LABEL'; DELETE FROM daily_counts WHERE scope = 'label:REPORTER_LABEL'"
+```
+
+### By the label of a row
+
+This deletes everything sent with the same label as one row, and the label's daily counts, without
+showing you the label. It deletes nothing if the row has no label:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM daily_counts WHERE scope = 'label:' || (SELECT reporter_label FROM observations WHERE observation_id = 'OBSERVATION_ID'); DELETE FROM observations WHERE reporter_label = (SELECT reporter_label FROM observations WHERE observation_id = 'OBSERVATION_ID')"
+```
+
+### By session
+
+Only a legacy client has a session. Its first request holds what it declared, and the others share its
+`encounter_id`:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM observations WHERE encounter_id = 'ENCOUNTER_ID'"
+```
+
+## Purge by hand
+
+The Worker deletes rows older than 90 days every day at 03:17 UTC. If
+[it has stopped](#is-the-daily-purge-running), do it by hand, then find out why:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM observations WHERE received_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days'); DELETE FROM daily_counts WHERE day < date('now')"
+```
+
+The 90 days are written in the command, so change them if `RETENTION_DAYS` in `wrangler.jsonc` is
+shorter.
+
+## If a stored row holds something it should not
+
+For example, a person's name, a file path or a token in a client name. Work through
+these sections in order: stop it from spreading, delete it, then fix the cause.
+
+### Stop the next report
+
+```bash
+gh workflow disable export-report.yml
+```
+
+This does not stop a run that has already started. If this lists one as `queued` or `in_progress`, cancel
+it with `gh run cancel` and its id:
+
+```bash
+gh run list --workflow export-report.yml --limit 5
+```
+
+### Stop storing
+
+Skip this if no more rows like it are arriving. It sets today's count to the daily cap, so the probe
+keeps answering and stores nothing. It ends at 00:00 UTC, so run it again each
+day until the fix is deployed.
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "INSERT INTO daily_counts (day, scope, count, admitted) VALUES (date('now'), 'global', 7000, '') ON CONFLICT (day, scope) DO UPDATE SET count = 7000"
+```
+
+### Find the rows
+
+A client chose the value, so **never paste it into a command**: a shell runs `$(...)` and backticks even
+inside double quotes. This reads it into a variable instead, which also keeps it out of your shell
+history. Run the first line, paste the shortest part of the value that is specific enough, and press
+Enter:
+
+```bash
+read -r VALUE
+```
+
+```bash
+HEX="$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
+```
+
+Then search. The output shows where the rows are and never the value. If it lists every row, `VALUE` is
+empty. The rows hold JSON, so choose a part without quotes, backslashes or line breaks:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "SELECT observation_id, received_at, encounter_id, instr(COALESCE(reporter_label, ''), CAST(X'$HEX' AS TEXT)) > 0 AS in_label, reporter_label IS NOT NULL AS has_label FROM observations WHERE instr(client_info || capabilities || method || protocol_revision || COALESCE(reporter_label, ''), CAST(X'$HEX' AS TEXT)) > 0 ORDER BY received_at"
+```
+
+### Delete them
+
+Use the commands under [Delete rows](#delete-rows): [by observation id](#by-observation-id), or
+[by the label of a row](#by-the-label-of-a-row) if everything from that reporter has to go. If `in_label`
+is 1, the value is in the label itself, so delete by the label. Deleting by id would leave it in the
+daily counts.
+
+Then run the search again. It should find nothing.
+
+### Check whether it was published
+
+This uses `VALUE` from the search:
+
+```bash
+git fetch origin
+git log --all --oneline -S"$VALUE" -- reports
+```
+
+A commit in the output means that a report holds it, so it is public. Follow "If the report holds
+something it should not" in [the report's pull request text](../.github/observation-report-pr.md). Look
+at closed and open report pull requests on GitHub too, because a later run replaces the commit of an
+earlier one, and this command does not see the old one. If canimcp has already ingested the report, tell
+its maintainer.
+
+If it was published and identifies a person, check whether you have to report it to a data protection
+authority. Under the GDPR the limit is
+[72 hours after you become aware of it](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_33).
+
+### What deletion does not reach
+
+D1 Time Travel can restore the database to any minute of the last **30 days**, so a deleted row can
+still be recovered until 30 days after its deletion. It
+[is always on](https://developers.cloudflare.com/d1/reference/time-travel/), and Cloudflare documents no
+way to remove one row from it. Write down when you deleted the row.
+
+**Never restore the database to a time before the deletion** during those 30 days. If you have no other
+choice, delete the row again straight after the restore.
+
+### Fix the cause
+
+`src/normalise.ts` decides what is stored, and `src/aggregate/publication.ts` what is published. Add a
+test with a made-up value of the same kind, fix the rule, merge it and wait for the deployment. Say in
+the issue what kind of data it was, never the value. A rollback to an older Worker brings the problem
+back.
+
+### Start storing again
+
+Only if you stopped it today. This also clears the mark of the daily cap alert, because stopping sets it:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "UPDATE daily_counts SET count = (SELECT COUNT(*) FROM observations WHERE received_at >= date('now')), alerted = 0 WHERE day = date('now') AND scope = 'global'"
+```
+
+### Turn the report on again
+
+Do this in every case, once the fix is deployed. First run the search again and delete what it finds,
+because rows can have arrived in the meantime:
+
+```bash
+gh workflow enable export-report.yml
+```
+
 ## What the logs contain
 
 **The probe's logs are not stored.** Workers Logs are off in `wrangler.jsonc`, and must stay off: Cloudflare adds
@@ -253,8 +426,17 @@ later that day, on the merge of the pull request that added it, and succeeded.
 
 Run on 2026-12-24, with the owner's sign-in: `export-report.ts --out` and the row count query.
 
-Not run yet: `rollback`, `secret put`, `triggers deploy`, and four for the weekly report:
-`repository-controls.mjs --apply` for the pull request setting,
-`gh secret set CLOUDFLARE_D1_READ_TOKEN`, `gh workflow run export-report.yml`, and
-`gh workflow disable export-report.yml`, which the report's pull request gives for a leaked value.
-Whoever runs one first updates this section.
+Run on 2026-12-27 for the weekly report: `repository-controls.mjs --apply` and
+`gh secret set CLOUDFLARE_D1_READ_TOKEN`, both by the owner, the schema comparison, and
+`gh workflow run export-report.yml`. That run succeeded, and its pull request was merged.
+
+Run on 2026-12-27 on the deployed probe, on rows made for this check: the search, and the deletions by
+observation id, by session, by reporter label and by the label of a row. Each deleted the rows it should, and the one older row
+in the database was left alone. The purge by hand ran too and found nothing to delete. Stopping and
+starting storage ran only on a local copy of the probe.
+
+`test/documentation.test.ts` runs the SQL of these sections against a local database, so a change to the
+tables that breaks one fails the tests.
+
+Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml`
+and `gh workflow enable export-report.yml`. Whoever runs one first updates this section.
