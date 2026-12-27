@@ -902,6 +902,7 @@ describe("keys and values under the capabilities the specification defines", () 
 
   it("never publishes a string or number stored before the probe reduced them", async () => {
     const row = modernRow({
+      reporterLabel: ALICE,
       capabilities: { roots: { listChanged: PATH }, sampling: { tools: [27821234567, "number"] } },
     });
     const report = await reportOf(row);
@@ -987,7 +988,8 @@ describe("declarations the report cannot hold", () => {
 
   it("keeps a null inside a defined capability", async () => {
     const roots = { listChanged: null };
-    expect((await onlyShapeOf(modernRow(declaring({ roots })))).capabilities).toEqual({ roots });
+    const row = modernRow({ ...declaring({ roots }), reporterLabel: ALICE });
+    expect((await onlyShapeOf(row)).capabilities).toEqual({ roots });
   });
 
   it("keeps a defined capability nested 16 levels deep", async () => {
