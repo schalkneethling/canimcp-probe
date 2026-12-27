@@ -29,17 +29,25 @@ describe("the committed schema", () => {
   });
 
   it("carries the privacy rules in its descriptions", () => {
+    type Described = { description?: string };
     const { definitions } = JSON.parse(read(COMMITTED_SCHEMA)) as {
-      definitions: Record<string, { description?: string }>;
+      definitions: Record<
+        string,
+        Described & { oneOf?: { properties: Record<string, Described> }[] }
+      >;
     };
     expect(definitions["shape"]?.description).toContain("withholds its title too");
     expect(definitions["keyPaths"]?.description).toContain("never published");
     expect(definitions["withheldString"]?.description).toContain("two distinct reporter labels");
     expect(definitions["capabilities"]?.description).toContain("published revision");
     expect(definitions["capabilities"]?.description).toContain("two distinct reporter labels");
-    const fields = read(COMMITTED_SCHEMA);
-    expect(fields).toContain("Published only if at least two distinct reporter labels sent it");
-    expect(fields).toContain("Published when it has 64 characters or fewer");
+    const [, named] = definitions["shape"]?.oneOf ?? [];
+    expect(named?.properties["clientInfo_title"]?.description).toContain(
+      "only if at least two distinct reporter labels sent it",
+    );
+    expect(named?.properties["clientInfo_version"]?.description).toContain(
+      "64 characters or fewer",
+    );
     expect(definitions["shapeId"]?.description).toContain("never hashes it");
   });
 
@@ -107,7 +115,11 @@ describe("a report", () => {
       withShape({ capabilities: { extensions: { key_paths: [["acme", "secret"]] } } }),
     ],
     ["a string under a defined capability", withShape({ capabilities: { roots: { a: "acme" } } })],
-    ["a number under a defined capability", withShape({ capabilities: { roots: { a: [1] } } })],
+    ["a number under a defined capability", withShape({ capabilities: { roots: { a: 1 } } })],
+    [
+      "a number in a list under a defined capability",
+      withShape({ capabilities: { roots: { a: [1] } } }),
+    ],
     ["an unknown capability published as sent", withShape({ capabilities: { acme: { a: 1 } } })],
     [
       "a key list that does not say whether it is complete",

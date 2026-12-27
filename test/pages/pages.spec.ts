@@ -213,6 +213,9 @@ test("the privacy notice states retention, backups and publication truthfully", 
   await expect(main).toContainText(
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
   );
+  await expect(page.locator("#older-observations")).toContainText(
+    /can\s+still\s+hold\s+strings\s+and\s+numbers/,
+  );
   // The report export reads rows on a GitHub Actions runner (issue #13).
   await expect(page.locator("#github")).toContainText(
     /reads\s+the\s+stored\s+observations,\s+with\s+their\s+reporter\s+labels,\s+on\s+a\s+temporary\s+machine/,

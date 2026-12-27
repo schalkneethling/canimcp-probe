@@ -41,6 +41,9 @@ const legacyShapeOf = async (...rows: Observation[]) =>
 
 const at = (time: string) => `2026-12-20T${time}.000Z`;
 
+/** What the report holds where it withholds something a client sent. */
+const WITHHELD = { _withheld: true };
+
 /** Capabilities as the probe would have stored them. */
 const declaring = (capabilities: unknown) => storeCapabilities(capabilities);
 
@@ -419,8 +422,6 @@ describe("fellBackFromModern", () => {
 
 describe("client names", () => {
   const internal = { name: "acme-internal", title: "Acme internal tool" };
-
-  const WITHHELD = { _withheld: true };
 
   it("withholds the name and title of an unknown client seen from one label", async () => {
     const report = await reportOf(
@@ -846,9 +847,33 @@ describe("keys and values under the capabilities the specification defines", () 
       );
       // The key below a withheld one goes with it, and is not counted again.
       expect(report.shapes).toMatchObject([{ withheld_key_paths: 2 }]);
-      expect(report.shapes[0]!.capabilities).toEqual({ [key]: {} });
+      expect(report.shapes[0]!.capabilities).toEqual({ [key]: WITHHELD });
     },
   );
+
+  it("keeps an object with a withheld key apart from one sent empty", async () => {
+    // canimcp reads an empty elicitation as form support.
+    const { shapes } = await reportOf(
+      modernRow({ ...declaring({ elicitation: { acme: {} } }), reporterLabel: ALICE }),
+      modernRow({ ...declaring({ elicitation: {} }), reporterLabel: BOB }),
+    );
+    expect(shapes.map(({ capabilities, reporters }) => ({ capabilities, reporters }))).toEqual(
+      expect.arrayContaining([
+        { capabilities: { elicitation: WITHHELD }, reporters: 1 },
+        { capabilities: { elicitation: {} }, reporters: 1 },
+      ]),
+    );
+  });
+
+  it("never publishes a key a client named like the marker", async () => {
+    const stored = declaring({ elicitation: { _withheld: { acme: {} } } });
+    const shape = await onlyShapeOf(
+      modernRow({ ...stored, reporterLabel: ALICE }),
+      modernRow({ ...stored, reporterLabel: BOB }),
+    );
+    expect(shape).toMatchObject({ withheld_key_paths: 1 });
+    expect(shape.capabilities).toEqual({ elicitation: WITHHELD });
+  });
 
   it("publishes a nested key two labels sent in the same place", async () => {
     const stored = declaring({ elicitation: { form: { applyDefaults: true } } });
@@ -882,14 +907,14 @@ describe("keys and values under the capabilities the specification defines", () 
       ),
     );
     expect(shape).toMatchObject({ withheld_key_paths: 3 });
-    expect(shape.capabilities).toEqual({ roots: {}, sampling: {} });
+    expect(shape.capabilities).toEqual({ roots: WITHHELD, sampling: WITHHELD });
   });
 
   it("applies the rule to keys inside a list, wherever they are in it", async () => {
     const sent = (...tools: unknown[]) => declaring({ sampling: { tools } });
     const alone = await onlyShapeOf(modernRow(sent({ [PATH]: 1 }, true)));
     expect(alone).toMatchObject({
-      capabilities: { sampling: { tools: [{}, true] } },
+      capabilities: { sampling: { tools: [WITHHELD, true] } },
       withheld_key_paths: 1,
     });
 
@@ -918,7 +943,10 @@ describe("keys and values under the capabilities the specification defines", () 
     const alone = await onlyShapeOf(modernRow({ capabilities, reporterLabel: ALICE }));
     // Only `note` is a key the client sent and the specification does not name.
     expect(alone).toMatchObject({ withheld_key_paths: 1 });
-    expect(alone.capabilities).toEqual({ roots: { listChanged: "string" }, sampling: {} });
+    expect(alone.capabilities).toEqual({
+      roots: { listChanged: "string", ...WITHHELD },
+      sampling: {},
+    });
 
     const both = await onlyShapeOf(
       modernRow({ capabilities, reporterLabel: ALICE }),
@@ -933,7 +961,7 @@ describe("keys and values under the capabilities the specification defines", () 
   it("reads only that exact marker as a string", async () => {
     const capabilities = { roots: { listChanged: { _truncated: true, more: true } } };
     const shape = await onlyShapeOf(modernRow({ capabilities }));
-    expect(shape.capabilities).toEqual({ roots: { listChanged: {} } });
+    expect(shape.capabilities).toEqual({ roots: { listChanged: WITHHELD } });
     const off = { roots: { listChanged: { _truncated: false } } };
     expect((await onlyShapeOf(modernRow({ capabilities: off }))).withheld_key_paths).toBe(1);
   });

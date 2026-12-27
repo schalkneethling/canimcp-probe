@@ -152,6 +152,13 @@ report and then fail to open its pull request.
    gh secret set CLOUDFLARE_D1_READ_TOKEN
    ```
 
+The report is built from `main`, but the deployed Worker serves its schema. Before the first run, and
+after a rollback, check that they are the same; no output means they are:
+
+```bash
+curl -s https://canimcp-probe.browser-compat.dev/schema/observation-report/v1.json | diff - schema/observation-report.v1.json
+```
+
 Start a run by hand, from `main` only:
 
 ```bash

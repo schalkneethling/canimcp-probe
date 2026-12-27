@@ -47,6 +47,14 @@ Feature: No free text from a single reporter in a published report
     When two labels sent it
     Then it is published
 
+  # Test: test/build-report.test.ts, "keeps an object with a withheld key apart from one sent empty"
+  Scenario: A withheld key does not make its object look empty
+    Given elicitation with only an unknown key from one label
+    And an empty elicitation from another label
+    When the report is built
+    Then the first is {"_withheld": true} and the second is {}
+    And they are two shapes
+
   # Test: test/build-report.test.ts, "publishes a client on canimcp's list from no label at all, without its title"
   # and "publishes a listed client's title once two labels sent it, for every encounter"
   Scenario: The title of a known client

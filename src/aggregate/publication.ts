@@ -286,7 +286,9 @@ type NestedKeyRules = {
 /**
  * A value under a defined capability, with only the keys the specification names
  * there or two labels sent there. A withheld key takes everything below it along
- * and is reported once.
+ * and is reported once. The object it was in gets `_withheld: true`, because an
+ * object the client sent empty means something: canimcp reads an empty
+ * `elicitation` as form support. A client's own `_withheld` key is never published.
  */
 function publishedValue(
   value: unknown,
@@ -300,18 +302,19 @@ function publishedValue(
   }
   if (isLongStringMarker(value)) return "string";
   if (!isObject(value)) return publishedLeaf(value);
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([key, child]) => {
-      const id = rules.paths.below(parent, key);
-      const named =
-        specified !== undefined && Object.hasOwn(specified, key) ? specified[key] : undefined;
-      if (named === undefined && !rules.corroborated(id)) {
-        rules.withhold(id);
-        return [];
-      }
-      return [[key, publishedValue(child, id, named, rules)]];
-    }),
-  );
+  let isPartial = false;
+  const published = Object.entries(value).flatMap(([key, child]): [string, unknown][] => {
+    const id = rules.paths.below(parent, key);
+    const named =
+      specified !== undefined && Object.hasOwn(specified, key) ? specified[key] : undefined;
+    if (named === undefined && (key === "_withheld" || !rules.corroborated(id))) {
+      rules.withhold(id);
+      isPartial = true;
+      return [];
+    }
+    return [[key, publishedValue(child, id, named, rules)]];
+  });
+  return Object.fromEntries(isPartial ? [...published, ["_withheld", true]] : published);
 }
 
 /**
