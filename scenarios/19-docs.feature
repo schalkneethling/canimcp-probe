@@ -55,7 +55,8 @@ Feature: Adding the probe to a client, and running it
     When the runbook's purge is run
     Then only the older row is gone
 
-  # Test: "stops storing for the day, and starts again"
+  # Tests: "stops storing for the day, and starts again" and
+  # "keeps what was already counted against the daily cap, even for deleted rows"
   Scenario: A maintainer stops the probe storing rows
     Given the runbook's command to stop storing
     When a request arrives

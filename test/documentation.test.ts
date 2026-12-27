@@ -264,8 +264,43 @@ describe("docs/runbook.md", () => {
     expect(results).toEqual([{ count: before + 1, alerted: 0 }]);
   });
 
-  it("stops storing at the probe's own cap", () => {
-    expect(section(runbook, "### Stop storing")).toContain(`'global', ${GLOBAL_DAILY_CAP}, ''`);
+  it("keeps what was already counted against the daily cap, even for deleted rows", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const row = async () =>
+      d1.db.prepare("SELECT count, alerted FROM daily_counts WHERE scope = 'global'").first();
+    await d1.db
+      .prepare(
+        "INSERT INTO daily_counts (day, scope, count, admitted) VALUES (?1, 'global', 3000, '')",
+      )
+      .bind(day)
+      .run();
+    await run("### Stop storing");
+    await run("### Stop storing");
+    await run("### Start storing again");
+    await run("### Start storing again");
+    expect(await row()).toEqual({ count: 3000, alerted: 0 });
+
+    await d1.db
+      .prepare("UPDATE daily_counts SET count = ?1, alerted = 1")
+      .bind(GLOBAL_DAILY_CAP)
+      .run();
+    await run("### Stop storing");
+    await run("### Start storing again");
+    expect(await row()).toEqual({ count: GLOBAL_DAILY_CAP, alerted: 1 });
+  });
+
+  it("deletes a value left in a label's daily count, whose rows are gone", async () => {
+    await store(
+      modernRow({ reporterLabel: "SECRET-1", observationId: ID }),
+      modernRow({ reporterLabel: "label-two" }),
+    );
+    await run("### By observation id", { OBSERVATION_ID: ID });
+    const scopes = async () =>
+      (await d1.db.prepare("SELECT scope FROM daily_counts ORDER BY scope").all()).results;
+    await run("### Delete them", { $HEX: "" });
+    expect(await scopes()).toHaveLength(3);
+    await run("### Delete them", { $HEX: Buffer.from("SECRET-1").toString("hex") });
+    expect(await scopes()).toEqual([{ scope: "global" }, { scope: "label:label-two" }]);
   });
 
   it("names the time a deleted row can still be recovered", () => {

@@ -256,21 +256,21 @@ these sections in order: stop it from spreading, delete it, then fix the cause.
 gh workflow disable export-report.yml
 ```
 
-This does not stop a run that has already started. If this lists one as `queued` or `in_progress`, cancel
-it with `gh run cancel` and its id:
+This does not stop a run that has already started or is waiting. List every unfinished one, and cancel
+each with `gh run cancel` and its id, until the list is empty:
 
 ```bash
-gh run list --workflow export-report.yml --limit 5
+gh run list --workflow export-report.yml --limit 1000 --json databaseId,status --jq '.[] | select(.status != "completed")'
 ```
 
 ### Stop storing
 
-Skip this if no more rows like it are arriving. It sets today's count to the daily cap, so the probe
-keeps answering and stores nothing. It ends at 00:00 UTC, so run it again each
+Skip this if no more rows like it are arriving. It adds a million to today's count, which puts
+it over the daily cap, so the probe keeps answering and stores nothing. It ends at 00:00 UTC, so run it again each
 day until the fix is deployed.
 
 ```bash
-pnpm exec wrangler d1 execute DB --remote --json --command "INSERT INTO daily_counts (day, scope, count, admitted) VALUES (date('now'), 'global', 7000, '') ON CONFLICT (day, scope) DO UPDATE SET count = 7000"
+pnpm exec wrangler d1 execute DB --remote --json --command "INSERT INTO daily_counts (day, scope, count, admitted) VALUES (date('now'), 'global', 1000000, '') ON CONFLICT (day, scope) DO UPDATE SET count = count + 1000000 WHERE count < 1000000"
 ```
 
 ### Find the rows
@@ -289,7 +289,9 @@ HEX="$(printf %s "$VALUE" | xxd -p | tr -d '\n')"
 ```
 
 Then search. The output shows where the rows are and never the value. If it lists every row, `VALUE` is
-empty. The rows hold JSON, so choose a part without quotes, backslashes or line breaks:
+empty. The rows hold JSON, so choose a part without quotes, backslashes,
+tabs, line breaks or other control characters. JSON writes those differently, so neither this search nor
+the one in the published reports would find them:
 
 ```bash
 pnpm exec wrangler d1 execute DB --remote --json --command "SELECT observation_id, received_at, encounter_id, instr(COALESCE(reporter_label, ''), CAST(X'$HEX' AS TEXT)) > 0 AS in_label, reporter_label IS NOT NULL AS has_label FROM observations WHERE instr(client_info || capabilities || method || protocol_revision || COALESCE(reporter_label, ''), CAST(X'$HEX' AS TEXT)) > 0 ORDER BY received_at"
@@ -299,8 +301,14 @@ pnpm exec wrangler d1 execute DB --remote --json --command "SELECT observation_i
 
 Use the commands under [Delete rows](#delete-rows): [by observation id](#by-observation-id), or
 [by the label of a row](#by-the-label-of-a-row) if everything from that reporter has to go. If `in_label`
-is 1, the value is in the label itself, so delete by the label. Deleting by id would leave it in the
-daily counts.
+is 1, the value is in the label itself, so delete by the label.
+
+A label can also be left in the daily counts after its rows are gone, where the search does not look. So
+always run this too. At worst it resets another label's count for today:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --json --command "DELETE FROM daily_counts WHERE scope LIKE 'label:%' AND X'$HEX' <> X'' AND instr(substr(scope, 7), CAST(X'$HEX' AS TEXT)) > 0"
+```
 
 Then run the search again. It should find nothing.
 
@@ -342,10 +350,12 @@ back.
 
 ### Start storing again
 
-Only if you stopped it today. This also clears the mark of the daily cap alert, because stopping sets it:
+Only if you stopped it today. This takes the million off again, so the rows already counted today still
+count. It also clears the mark of the daily cap alert, which stopping sets, unless the cap was really
+reached:
 
 ```bash
-pnpm exec wrangler d1 execute DB --remote --json --command "UPDATE daily_counts SET count = (SELECT COUNT(*) FROM observations WHERE received_at >= date('now')), alerted = 0 WHERE day = date('now') AND scope = 'global'"
+pnpm exec wrangler d1 execute DB --remote --json --command "UPDATE daily_counts SET count = count - 1000000, alerted = (count - 1000000 >= 7000) WHERE day = date('now') AND scope = 'global' AND count >= 1000000"
 ```
 
 ### Turn the report on again
