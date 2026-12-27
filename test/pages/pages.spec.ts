@@ -63,8 +63,8 @@ test("the page names the header the probe reads, before the URL with the label i
 }) => {
   await page.goto("/");
   const main = page.getByRole("main");
-  const header = main.getByText(`${REPORTER_LABEL_HEADER}: YOUR_LABEL`, { exact: true });
-  const url = main.getByText(`${await endpointOf(page)}/r/YOUR_LABEL`, { exact: true });
+  const header = main.getByText(`${REPORTER_LABEL_HEADER}: <your-label>`, { exact: true });
+  const url = main.getByText(`${await endpointOf(page)}/r/<your-label>`, { exact: true });
   await expect(header).toBeVisible();
   const [headerBox, urlBox] = [await header.boundingBox(), await url.boundingBox()];
   expect(headerBox!.y).toBeLessThan(urlBox!.y);

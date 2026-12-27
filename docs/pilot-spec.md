@@ -224,7 +224,7 @@ The keys nested under the four defined capabilities are free text as well. One i
 
 ## The dual-era blind spot
 
-**A client that supports both protocol eras stays modern against the probe, so the probe never sees its legacy declaration or its fallback behaviour.** The probe answers `server/discover`, so a dual-era client has no reason to fall back.
+**A client that supports both protocol eras and tries `server/discover` first stays modern against the probe, so the probe never sees its legacy declaration or its fallback behaviour.** The probe answers `server/discover`, so such a client has no reason to fall back. A dual-era client that is set to legacy, as MCP Inspector 2 is by default, never asks, and then the probe does not see its modern side.
 
 The field test showed it. MCP Inspector 2.19.0 with `--protocol-era auto` called `server/discover`, got an answer, and stayed modern for the whole session. Only a second run in its default legacy mode showed the legacy path. For this client the capabilities were identical in both runs, so the blind spot hid the era, not the capabilities, but that will not hold for every client.
 
