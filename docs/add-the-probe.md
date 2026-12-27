@@ -83,9 +83,8 @@ Restart Cursor, open the folder, make sure the server is on, and ask the agent:
 The label is now in a file in your project, so do not commit it. To remove the probe, delete its entry
 from the file.
 
-**Checked:** 2026-12-12 with Cursor 3.34.14, without the `headers` part and against a local copy of the
-probe. On 2026-12-27, Cursor's command line (2026.01.23) read the file above and found the tool on the
-public probe. [Cursor's MCP documentation](https://cursor.com/docs/mcp)
+**Checked:** 2026-12-27 with Cursor 3.34.14, the desktop app, with the file above.
+[Cursor's MCP documentation](https://cursor.com/docs/mcp)
 
 ### MCP Inspector
 
