@@ -29,12 +29,25 @@ describe("the committed schema", () => {
   });
 
   it("carries the privacy rules in its descriptions", () => {
+    type Described = { description?: string };
     const { definitions } = JSON.parse(read(COMMITTED_SCHEMA)) as {
-      definitions: Record<string, { description?: string }>;
+      definitions: Record<
+        string,
+        Described & { oneOf?: { properties: Record<string, Described> }[] }
+      >;
     };
     expect(definitions["shape"]?.description).toContain("withholds its title too");
     expect(definitions["keyPaths"]?.description).toContain("never published");
+    expect(definitions["withheldString"]?.description).toContain("two distinct reporter labels");
+    expect(definitions["capabilities"]?.description).toContain("published revision");
     expect(definitions["capabilities"]?.description).toContain("two distinct reporter labels");
+    const [, named] = definitions["shape"]?.oneOf ?? [];
+    expect(named?.properties["clientInfo_title"]?.description).toContain(
+      "only if at least two distinct reporter labels sent it",
+    );
+    expect(named?.properties["clientInfo_version"]?.description).toContain(
+      "64 characters or fewer",
+    );
     expect(definitions["shapeId"]?.description).toContain("never hashes it");
   });
 
@@ -85,11 +98,11 @@ describe("a report", () => {
       "a shape id listed twice for one client",
       {
         ...sample,
-        clients: [{ ...sample.clients[0], shape_ids: ["ba10e2d77c142287", "ba10e2d77c142287"] }],
+        clients: [{ ...sample.clients[0], shape_ids: ["ba3f10b93a1ca342", "ba3f10b93a1ca342"] }],
       },
     ],
     ["fellBackFromModern: false", withShape({ fellBackFromModern: false })],
-    ["a shape id that is not 16 hex characters", withShape({ shape_id: "BA10E2D77C142287" })],
+    ["a shape id that is not 16 hex characters", withShape({ shape_id: "BA3F10B93A1CA342" })],
     ["a method outside the list", withShape({ methods: { acme: { requests: 1, reporters: 0 } } })],
     ["a method with no reporters count", withShape({ methods: { ping: { requests: 1 } } })],
     [
@@ -100,6 +113,12 @@ describe("a report", () => {
     [
       "a key path deeper than one key",
       withShape({ capabilities: { extensions: { key_paths: [["acme", "secret"]] } } }),
+    ],
+    ["a string under a defined capability", withShape({ capabilities: { roots: { a: "acme" } } })],
+    ["a number under a defined capability", withShape({ capabilities: { roots: { a: 1 } } })],
+    [
+      "a number in a list under a defined capability",
+      withShape({ capabilities: { roots: { a: [1] } } }),
     ],
     ["an unknown capability published as sent", withShape({ capabilities: { acme: { a: 1 } } })],
     [
@@ -141,6 +160,14 @@ describe("a report", () => {
     ["200 emoji", { clientInfo_version: "🧭".repeat(200) }],
     ["an empty string", { clientInfo_version: "" }],
     ["the truncation marker", { clientInfo_title: { _truncated: true } }],
+    [
+      "a withheld title and version",
+      { clientInfo_title: { _withheld: true }, clientInfo_version: { _withheld: true } },
+    ],
+    [
+      "types and booleans under a defined capability",
+      { capabilities: { roots: { a: ["string", "number", true, null, {}] } } },
+    ],
     [
       "a capability key list",
       { capabilities: { _truncated: true, keys: ["roots"], keys_complete: false } },

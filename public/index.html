@@ -121,9 +121,9 @@ Reporter label: my_label-01</code></pre>
               <li>protocol revision, as sent</li>
               <li>clientInfo name, version and title</li>
               <li>
-                declared capabilities: values under the keys the MCP specification defines
-                (sampling, elicitation, roots, tasks) as sent, and under every other key only each
-                value's type
+                declared capabilities: their keys as sent, and each value reduced to its type,
+                except true, false and null under the keys the MCP specification defines (sampling,
+                elicitation, roots, tasks)
               </li>
               <li>
                 header presence and match facts (whether a header was present, and whether it

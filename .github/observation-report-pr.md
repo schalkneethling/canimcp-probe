@@ -3,7 +3,7 @@ The weekly observation report, built from the deployed probe's database by `expo
 Before you merge:
 
 1. Select **Approve workflows to run** in the merge box. GitHub does not start checks on its own for a pull request that a workflow opened.
-2. Read the diff of `reports/latest.json`. Look for a client title, a version, or a capability key or value that identifies a person.
+2. Read the diff of `reports/latest.json`. Look for a client name, title, version or capability key that identifies a person. Two reporter labels can belong to one person, so the rules can let one through.
 
 A later run replaces this report if it is still open.
 

@@ -30,15 +30,15 @@ function modernRequestBody(capabilities: unknown) {
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /**
- * Capabilities of exactly `size` bytes, padded with short strings under
- * `sampling`, a key the specification defines, so the strings are stored as
- * sent. Each is under 200 characters, so none is capped.
+ * Capabilities of exactly `size` bytes, padded with keys under `sampling`,
+ * because a key is stored as sent and a string is not. Each key is under 200
+ * characters, so none is left out.
  */
 function capabilitiesOfSize(size: number): Record<string, unknown> {
-  const filler: string[] = [];
-  const remaining = () => size - bytes({ sampling: [...filler, ""] });
-  while (remaining() > 200) filler.push("a".repeat(190));
-  return { sampling: [...filler, "a".repeat(remaining())] };
+  const filler: Record<string, true> = {};
+  const remaining = () => size - bytes({ sampling: { ...filler, "": true } });
+  while (remaining() > 200) filler[`k${Object.keys(filler).length}`.padEnd(190, "-")] = true;
+  return { sampling: { ...filler, ["a".repeat(remaining())]: true } };
 }
 
 describe("caps", () => {
@@ -335,7 +335,7 @@ describe("capabilities form", () => {
 });
 
 describe("strings inside capabilities", () => {
-  it("caps a long string at any depth inside a defined capability", () => {
+  it("stores a string of any length under a defined key as its type, at any depth", () => {
     const long = "p".repeat(201);
     const capabilities = {
       roots: { listChanged: true },
@@ -346,20 +346,13 @@ describe("strings inside capabilities", () => {
         roots: { listChanged: true },
         sampling: {
           context: {
-            path: { _truncated: true },
-            kept: "short",
-            list: [{ _truncated: true }, "ok", 3],
+            path: "string",
+            kept: "string",
+            list: ["string", "string", "number"],
           },
         },
       },
       capabilitiesStoredAs: "whole",
-    });
-  });
-
-  it("keeps a string of exactly 200 characters, counted as code points", () => {
-    const exact = "😀".repeat(200);
-    expect(capCapabilities({ sampling: { note: exact } })).toEqual({
-      sampling: { note: exact },
     });
   });
 
@@ -371,13 +364,13 @@ describe("strings inside capabilities", () => {
     const stored = capCapabilities(capabilities) as Record<string, Record<string, unknown>>;
     expect(Object.keys(stored)).toEqual(["sampling", "roots"]);
     expect(Object.hasOwn(stored["sampling"] ?? {}, "__proto__")).toBe(true);
-    expect(JSON.stringify(stored)).toBe('{"sampling":{"__proto__":{"x":"y"}},"roots":{}}');
+    expect(JSON.stringify(stored)).toBe('{"sampling":{"__proto__":{"x":"string"}},"roots":{}}');
   });
 
-  it("caps strings before measuring, so one long string no longer forces a key list", () => {
+  it("reduces strings before measuring, so one long string no longer forces a key list", () => {
     const capabilities = { roots: {}, sampling: { blob: "x".repeat(CAPABILITIES_MAX_BYTES) } };
     expect(storeCapabilities(capabilities)).toEqual({
-      capabilities: { roots: {}, sampling: { blob: { _truncated: true } } },
+      capabilities: { roots: {}, sampling: { blob: "string" } },
       capabilitiesStoredAs: "whole",
     });
   });
@@ -435,7 +428,7 @@ describe("values under capability keys the specification does not define", () =>
       capabilities: {
         [exact]: {},
         extensions: { [exact]: { kept: "boolean" } },
-        sampling: { note: "kept" },
+        sampling: { note: "string" },
       },
       capabilitiesStoredAs: "whole",
     });
@@ -448,18 +441,35 @@ describe("values under capability keys the specification does not define", () =>
     });
   });
 
-  it("keeps the capabilities the specification defines as sent", () => {
+  it("keeps booleans, nulls and nesting under the keys the specification defines", () => {
     const defined = {
-      roots: { listChanged: true, note: "kept" },
-      elicitation: { form: {}, url: {}, note: "kept" },
-      sampling: { context: { note: "kept" } },
-      tasks: { list: {}, note: "kept" },
+      roots: { listChanged: true, other: null },
+      elicitation: { form: { applyDefaults: true }, url: {} },
+      sampling: { context: {}, tools: [false] },
+      tasks: { list: {}, requests: { sampling: { createMessage: {} } } },
     };
     expect(storeCapabilities(defined)).toEqual({
       capabilities: defined,
       capabilitiesStoredAs: "whole",
     });
   });
+
+  it.each(["roots", "sampling", "elicitation", "tasks"])(
+    "reduces strings and numbers to their types under %s",
+    (key) => {
+      const sent = { listChanged: true, note: "/Users/alice/acme", context: { budget: 3 } };
+      expect(capCapabilities({ [key]: sent })).toEqual({
+        [key]: { listChanged: true, note: "string", context: { budget: "number" } },
+      });
+    },
+  );
+
+  it.each(["roots", "sampling", "elicitation", "tasks"])(
+    "reduces a string that stands in for the whole of %s",
+    (key) => {
+      expect(capCapabilities({ [key]: "/Users/alice/acme" })).toEqual({ [key]: "string" });
+    },
+  );
 
   it("measures the typed form, so a long value no longer forces a key list", () => {
     const blob = Object.fromEntries(

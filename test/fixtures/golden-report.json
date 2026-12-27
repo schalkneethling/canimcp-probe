@@ -92,6 +92,49 @@
       "last_seen": "2026-12-16"
     },
     {
+      "shape_id": "38e681b29a7d472f",
+      "clientInfo_name": "cursor-vscode",
+      "clientInfo_suppressed": false,
+      "clientInfo_title": {
+        "_withheld": true
+      },
+      "clientInfo_version": "1.0.0",
+      "protocol_revision": "2026-07-28",
+      "era": "modern",
+      "capabilities": {},
+      "withheld_key_paths": 0,
+      "methods": {
+        "tools/list": {
+          "requests": 1,
+          "reporters": 0
+        }
+      },
+      "transport": {
+        "revision_conveyed_by": {
+          "protocol_version_header": 1,
+          "request_meta": 1
+        },
+        "session_id_echoed": {},
+        "initialized_notification_sent": {},
+        "get_stream_attempted": {},
+        "delete_sent": {},
+        "accepts": {
+          "json_and_sse": 1
+        },
+        "origin_header_present": {
+          "false": 1
+        }
+      },
+      "fellBackFromModern": "unknown",
+      "encounters": 1,
+      "requests": 1,
+      "reporters": 0,
+      "anonymous_encounters": 1,
+      "days_seen": 1,
+      "first_seen": "2026-12-17",
+      "last_seen": "2026-12-17"
+    },
+    {
       "shape_id": "9075f24695944124",
       "clientInfo_name": null,
       "clientInfo_suppressed": true,
@@ -188,47 +231,6 @@
       "days_seen": 1,
       "first_seen": "2026-12-16",
       "last_seen": "2026-12-16"
-    },
-    {
-      "shape_id": "e475a3d5928b3ae9",
-      "clientInfo_name": "cursor-vscode",
-      "clientInfo_suppressed": false,
-      "clientInfo_title": "Cursor",
-      "clientInfo_version": "1.0.0",
-      "protocol_revision": "2026-07-28",
-      "era": "modern",
-      "capabilities": {},
-      "withheld_key_paths": 0,
-      "methods": {
-        "tools/list": {
-          "requests": 1,
-          "reporters": 0
-        }
-      },
-      "transport": {
-        "revision_conveyed_by": {
-          "protocol_version_header": 1,
-          "request_meta": 1
-        },
-        "session_id_echoed": {},
-        "initialized_notification_sent": {},
-        "get_stream_attempted": {},
-        "delete_sent": {},
-        "accepts": {
-          "json_and_sse": 1
-        },
-        "origin_header_present": {
-          "false": 1
-        }
-      },
-      "fellBackFromModern": "unknown",
-      "encounters": 1,
-      "requests": 1,
-      "reporters": 0,
-      "anonymous_encounters": 1,
-      "days_seen": 1,
-      "first_seen": "2026-12-17",
-      "last_seen": "2026-12-17"
     }
   ],
   "clients": [
@@ -244,7 +246,7 @@
       "clientInfo_name": "cursor-vscode",
       "reporters": 0,
       "shape_ids": [
-        "e475a3d5928b3ae9"
+        "38e681b29a7d472f"
       ]
     }
   ]

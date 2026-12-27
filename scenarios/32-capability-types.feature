@@ -7,9 +7,8 @@ Feature: Only value types under capability keys the specification does not defin
   Under `experimental`, `extensions` and any other top-level capability key
   the MCP specification does not define, the probe keeps each value's JSON
   type name, never the value. Keys and nesting stay, because the report
-  publishes key paths. The keys the specification defines (`sampling`,
-  `elicitation`, `roots`, `tasks`) are stored as sent, with each string
-  capped at 200 characters.
+  publishes key paths. Issue #38 later applied the same rule to strings and
+  numbers under the keys the specification defines (38-free-text.feature).
 
   # Test: test/normalise.test.ts, "keeps only each value's type under extensions"
   Scenario: Values under extensions become their types
@@ -29,17 +28,11 @@ Feature: Only value types under capability keys the specification does not defin
       | experimental |
       | vendorThing  |
 
-  # Test: test/normalise.test.ts, "keeps the capabilities the specification defines as sent"
+  # Test: test/normalise.test.ts, "keeps booleans, nulls and nesting under the keys the specification defines"
   Scenario: Defined capabilities are stored as sent
     Given roots with listChanged true and elicitation with form and url
     When they are stored
     Then they are stored as sent
-
-  # Test: test/normalise.test.ts, "caps a long string at any depth inside a defined capability"
-  Scenario: A long string under a defined key is still capped
-    Given a string of 300 characters under sampling
-    When it is stored
-    Then it is stored as {"_truncated": true}
 
   # Test: test/normalise.test.ts, "measures the typed form, so a long value no longer forces a key list"
   Scenario: The 8 KiB cap measures the stored form
@@ -54,7 +47,7 @@ Feature: Only value types under capability keys the specification does not defin
     Then the reply shows the type name
     And the original string appears nowhere in the reply or the stored row
 
-  # Test: test/privacy.test.ts, "states the types-only rule and never says capabilities are stored verbatim"
+  # Test: test/privacy.test.ts, "states the types-only rule for strings and numbers, and never says capabilities are stored verbatim"
   # Test: tools/spec-checks/test/spec.test.ts, "holds exactly the plain list of recorded fields, with the caps and the truncation rule"
   Scenario: No document says capabilities are stored verbatim
     Given the privacy lists and the pilot spec

@@ -127,10 +127,9 @@ deployed one. Deploy again first.
 and `reports/latest.json` and opens a pull request from the `observation-report` branch. A later run
 replaces a report that was not merged.
 
-**Decide issue #38 before you set this up.** A report is public from the moment the workflow pushes it,
-before anyone reviews it, and it holds free text that a single reporter can send: a client's version,
-its title when its name is published, and the keys and values nested under the capability keys the MCP
-specification defines. #38 covers only the nested values.
+A report is public from the moment the workflow pushes it, before anyone reviews it. The rules in
+`src/aggregate/publication.ts` decide what it holds (pilot spec, section 5). The workflow runs them from
+`main`, so a change to them takes effect once it is merged.
 
 Set it up once, in this order. The token comes last because it is what starts publication: without it,
 every run fails before it pushes anything. With the token but not the setting, a run would push the
@@ -152,6 +151,13 @@ report and then fail to open its pull request.
    ```bash
    gh secret set CLOUDFLARE_D1_READ_TOKEN
    ```
+
+The report is built from `main`, but the deployed Worker serves its schema. Before the first run, and
+after a rollback, check that they are the same; no output means they are:
+
+```bash
+curl -s https://canimcp-probe.browser-compat.dev/schema/observation-report/v1.json | diff - schema/observation-report.v1.json
+```
 
 Start a run by hand, from `main` only:
 

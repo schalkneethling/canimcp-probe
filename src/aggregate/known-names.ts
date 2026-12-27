@@ -82,3 +82,25 @@ export const KNOWN_EXTENSION_IDS: ReadonlySet<string> = new Set([
   "io.modelcontextprotocol/tasks",
   "io.modelcontextprotocol/ui",
 ]);
+
+/** The keys below a key, each with the keys below it. */
+export type SpecifiedKeys = { readonly [key: string]: SpecifiedKeys };
+
+/**
+ * Every key that a published MCP revision names below a client capability with a
+ * fixed shape, read from `ClientCapabilities` in each schema/<revision>/schema.json
+ * of modelcontextprotocol/modelcontextprotocol, 2024-11-05 to 2026-07-28. One
+ * revision is enough, so a legacy client's keys are not withheld (question 17 in
+ * blues/canimcp#32): 2026-07-28 no longer has `roots.listChanged` or `tasks`.
+ * When a revision is published, add the keys it names.
+ */
+export const SPECIFIED_NESTED_KEYS: SpecifiedKeys = {
+  roots: { listChanged: {} },
+  sampling: { context: {}, tools: {} },
+  elicitation: { form: {}, url: {} },
+  tasks: {
+    list: {},
+    cancel: {},
+    requests: { elicitation: { create: {} }, sampling: { createMessage: {} } },
+  },
+};

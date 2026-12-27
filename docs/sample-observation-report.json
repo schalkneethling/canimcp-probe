@@ -18,11 +18,11 @@
   "licence": "CC-BY-4.0",
   "shapes": [
     {
-      "shape_id": "ba10e2d77c142287",
+      "shape_id": "ba3f10b93a1ca342",
       "clientInfo_name": "claude-code",
       "clientInfo_suppressed": false,
       "clientInfo_version": "2.1.333",
-      "clientInfo_title": "Claude Code",
+      "clientInfo_title": { "_withheld": true },
       "protocol_revision": "2026-07-28",
       "era": "modern",
       "capabilities": {
@@ -609,7 +609,7 @@
     {
       "clientInfo_name": "claude-code",
       "reporters": 0,
-      "shape_ids": ["ba10e2d77c142287"]
+      "shape_ids": ["ba3f10b93a1ca342"]
     },
     {
       "clientInfo_name": "cursor-vscode",

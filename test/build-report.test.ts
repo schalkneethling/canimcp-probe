@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { buildReport } from "../src/aggregate/build-report.ts";
 import { canonicalJson } from "../src/canonical-json.ts";
@@ -38,6 +40,9 @@ const legacyShapeOf = async (...rows: Observation[]) =>
   (await reportOf(...rows)).shapes.find((shape) => shape.era === "legacy");
 
 const at = (time: string) => `2026-12-20T${time}.000Z`;
+
+/** What the report holds where it withholds something a client sent. */
+const WITHHELD = { _withheld: true };
 
 /** Capabilities as the probe would have stored them. */
 const declaring = (capabilities: unknown) => storeCapabilities(capabilities);
@@ -166,8 +171,8 @@ describe("counts", () => {
     ];
     rows.push(
       // The same declaration with its keys in another order, at two depths.
-      modernRow(declaring({ sampling: { a: 1, b: { c: 1, d: 2 } } })),
-      modernRow(declaring({ sampling: { b: { d: 2, c: 1 }, a: 1 } })),
+      modernRow(declaring({ tasks: { list: true, requests: { sampling: 1, elicitation: 2 } } })),
+      modernRow(declaring({ tasks: { requests: { elicitation: 2, sampling: 1 }, list: true } })),
     );
     const text = JSON.stringify(await reportOf(...rows));
     expect(JSON.stringify(await reportOf(...rows.toReversed()))).toBe(text);
@@ -447,13 +452,84 @@ describe("client names", () => {
     }
   });
 
-  it("publishes a client on canimcp's list from no label at all", async () => {
-    const shape = await onlyShapeOf(modernRow({ client: { title: "Claude Code" } }));
+  it("publishes a client on canimcp's list from no label at all, without its title", async () => {
+    const shape = await onlyShapeOf(modernRow({ client: { title: "Alice's laptop" } }));
     expect(shape).toMatchObject({
       clientInfo_name: "claude-code",
-      clientInfo_title: "Claude Code",
+      clientInfo_title: WITHHELD,
       clientInfo_suppressed: false,
     });
+  });
+
+  it("publishes a listed client's title once two labels sent it, for every encounter", async () => {
+    const client = { title: "Claude Code" };
+    const shape = await onlyShapeOf(
+      modernRow({ client, reporterLabel: ALICE }),
+      modernRow({ client, reporterLabel: BOB }),
+      modernRow({ client }),
+    );
+    expect(shape).toMatchObject({ clientInfo_title: "Claude Code", encounters: 3 });
+  });
+
+  it("does not let two labels that sent the name vouch for a title only one sent", async () => {
+    const report = await reportOf(
+      modernRow({ client: { ...internal, title: "Alice" }, reporterLabel: ALICE }),
+      modernRow({ client: { ...internal, title: null }, reporterLabel: BOB }),
+      modernRow({ client: { ...internal, title: "Alice" }, reporterLabel: ALICE }),
+      modernRow({ client: { ...internal, title: "Alice" } }),
+    );
+    expect(report.shapes.map((shape) => shape.clientInfo_title)).toEqual(
+      expect.arrayContaining([null, WITHHELD]),
+    );
+    expect(JSON.stringify(report)).not.toContain("Alice");
+  });
+
+  it("publishes every version of the field test from no label at all", async () => {
+    const sample = JSON.parse(
+      readFileSync(
+        path.join(import.meta.dirname, "../docs/sample-observation-report.json"),
+        "utf8",
+      ),
+    ) as ObservationReport;
+    expect(sample.shapes).toHaveLength(8);
+    for (const { clientInfo_version: version } of sample.shapes) {
+      if (typeof version !== "string")
+        throw new Error("The field test has a version in each shape");
+      const shape = await onlyShapeOf(modernRow({ client: { version } }));
+      expect(shape.clientInfo_version).toBe(version);
+    }
+  });
+
+  it.each(["2.1.333", "1.0.0-beta_2+build.7", "v".repeat(64), ""])(
+    "publishes the version %j from no label at all",
+    async (version) => {
+      const shape = await onlyShapeOf(modernRow({ client: { version } }));
+      expect(shape.clientInfo_version).toBe(version);
+    },
+  );
+
+  it.each(["1.0 alice@acme", "/Users/alice", "1.0\n", "1.0.é", "v".repeat(65)])(
+    "withholds the version %j until two labels sent it",
+    async (version) => {
+      const row = (reporterLabel: string | null) =>
+        modernRow({ client: { version }, reporterLabel });
+      const alone = await onlyShapeOf(row(ALICE), row(ALICE), row(null));
+      expect(alone.clientInfo_version).toEqual(WITHHELD);
+      expect((await onlyShapeOf(row(ALICE), row(BOB))).clientInfo_version).toBe(version);
+    },
+  );
+
+  it("applies the version rule to a client whose name is suppressed too", async () => {
+    const shape = await onlyShapeOf(modernRow({ client: { ...internal, version: "for Alice" } }));
+    expect(shape).toMatchObject({ clientInfo_suppressed: true, clientInfo_version: WITHHELD });
+  });
+
+  it("does not let a title vouch for a version", async () => {
+    const { shapes } = await reportOf(
+      modernRow({ client: { version: "for Alice" }, reporterLabel: ALICE }),
+      modernRow({ client: { title: "for Alice" }, reporterLabel: BOB }),
+    );
+    expect(JSON.stringify(shapes)).not.toContain("Alice");
   });
 
   it.each([
@@ -470,21 +546,23 @@ describe("client names", () => {
     expect(shape.clientInfo_name).toBe(suppressed ? null : name);
   });
 
-  it("publishes a name that was not sent as null, not as suppressed, without its title", async () => {
+  it("publishes a name that was not sent as null, not as suppressed, and withholds its title", async () => {
+    const client = { name: null, version: null, title: "Acme internal tool" };
     const shape = await onlyShapeOf(
-      modernRow({ client: { name: null, version: null, title: "Acme internal tool" } }),
+      modernRow({ client, reporterLabel: ALICE }),
+      modernRow({ client, reporterLabel: BOB }),
     );
     expect(shape).toMatchObject({
       clientInfo_name: null,
       clientInfo_suppressed: false,
       clientInfo_version: null,
-      clientInfo_title: null,
+      clientInfo_title: WITHHELD,
     });
   });
 
   it("accepts a client that sent no clientInfo and no capabilities", async () => {
     const shape = await onlyShapeOf({
-      ...modernRow({ capabilities: null, capabilitiesStoredAs: null }),
+      ...modernRow({ capabilities: null, capabilitiesStoredAs: null, reporterLabel: ALICE }),
       clientInfo: null,
     });
     expect(shape).toMatchObject({
@@ -737,6 +815,167 @@ describe("capabilities", () => {
   });
 });
 
+describe("keys and values under the capabilities the specification defines", () => {
+  const PATH = "/Users/alice/acme";
+
+  it("publishes every nested key a published MCP revision names, from no label at all", async () => {
+    const capabilities = {
+      // Named up to 2025-11-25, and no longer in 2026-07-28.
+      roots: { listChanged: true },
+      sampling: { context: {}, tools: {} },
+      elicitation: { form: {}, url: {} },
+      // Named in 2025-11-25 only.
+      tasks: {
+        list: {},
+        cancel: {},
+        requests: { elicitation: { create: {} }, sampling: { createMessage: {} } },
+      },
+    };
+    const shape = await onlyShapeOf(modernRow(declaring(capabilities)));
+    expect(shape).toMatchObject({ withheld_key_paths: 0 });
+    expect(shape.capabilities).toEqual(capabilities);
+  });
+
+  it.each(["roots", "sampling", "elicitation", "tasks"])(
+    "withholds and counts any other key under %s that one label sent",
+    async (key) => {
+      const stored = declaring({ [key]: { [PATH]: { deeper: {} }, other: true } });
+      const report = await reportOf(
+        modernRow({ ...stored, reporterLabel: ALICE }),
+        modernRow({ ...stored, reporterLabel: ALICE }),
+        modernRow(stored),
+      );
+      // The key below a withheld one goes with it, and is not counted again.
+      expect(report.shapes).toMatchObject([{ withheld_key_paths: 2 }]);
+      expect(report.shapes[0]!.capabilities).toEqual({ [key]: WITHHELD });
+    },
+  );
+
+  it("keeps an object with a withheld key apart from one sent empty", async () => {
+    // canimcp reads an empty elicitation as form support.
+    const { shapes } = await reportOf(
+      modernRow({ ...declaring({ elicitation: { acme: {} } }), reporterLabel: ALICE }),
+      modernRow({ ...declaring({ elicitation: {} }), reporterLabel: BOB }),
+    );
+    expect(shapes.map(({ capabilities, reporters }) => ({ capabilities, reporters }))).toEqual(
+      expect.arrayContaining([
+        { capabilities: { elicitation: WITHHELD }, reporters: 1 },
+        { capabilities: { elicitation: {} }, reporters: 1 },
+      ]),
+    );
+  });
+
+  it("never publishes a key a client named like the marker", async () => {
+    const stored = declaring({ elicitation: { _withheld: { acme: {} } } });
+    const shape = await onlyShapeOf(
+      modernRow({ ...stored, reporterLabel: ALICE }),
+      modernRow({ ...stored, reporterLabel: BOB }),
+    );
+    expect(shape).toMatchObject({ withheld_key_paths: 1 });
+    expect(shape.capabilities).toEqual({ elicitation: WITHHELD });
+  });
+
+  it("publishes a nested key two labels sent in the same place", async () => {
+    const stored = declaring({ elicitation: { form: { applyDefaults: true } } });
+    const shape = await onlyShapeOf(
+      modernRow({ ...stored, reporterLabel: ALICE }),
+      modernRow({ ...stored, reporterLabel: BOB }),
+    );
+    expect(shape).toMatchObject({
+      capabilities: { elicitation: { form: { applyDefaults: true } } },
+      withheld_key_paths: 0,
+    });
+  });
+
+  it.each([
+    ["under another capability", { roots: { acme: {} } }, { sampling: { acme: {} } }],
+    ["at another depth", { roots: { acme: {} } }, { roots: { listChanged: { acme: {} } } }],
+    ["in a list", { sampling: { tools: { acme: {} } } }, { sampling: { tools: [{ acme: {} }] } }],
+    ["under extensions", { roots: { acme: {} } }, { extensions: { acme: {} } }],
+  ])("does not let a key vouch for the same key %s", async (_where, one, other) => {
+    const { shapes } = await reportOf(
+      modernRow({ ...declaring(one), reporterLabel: ALICE }),
+      modernRow({ ...declaring(other), reporterLabel: BOB }),
+    );
+    expect(JSON.stringify(shapes)).not.toContain("acme");
+  });
+
+  it("names a key only where the specification has it", async () => {
+    const shape = await onlyShapeOf(
+      modernRow(
+        declaring({ roots: { tools: {}, constructor: {} }, sampling: { listChanged: true } }),
+      ),
+    );
+    expect(shape).toMatchObject({ withheld_key_paths: 3 });
+    expect(shape.capabilities).toEqual({ roots: WITHHELD, sampling: WITHHELD });
+  });
+
+  it("applies the rule to keys inside a list, wherever they are in it", async () => {
+    const sent = (...tools: unknown[]) => declaring({ sampling: { tools } });
+    const alone = await onlyShapeOf(modernRow(sent({ [PATH]: 1 }, true)));
+    expect(alone).toMatchObject({
+      capabilities: { sampling: { tools: [WITHHELD, true] } },
+      withheld_key_paths: 1,
+    });
+
+    const { shapes } = await reportOf(
+      modernRow({ ...sent({ mode: true }), reporterLabel: ALICE }),
+      modernRow({ ...sent(true, { mode: true }), reporterLabel: BOB }),
+    );
+    expect(shapes.map(({ withheld_key_paths }) => withheld_key_paths)).toEqual([0, 0]);
+  });
+
+  it("never publishes a string or number stored before the probe reduced them", async () => {
+    const row = modernRow({
+      reporterLabel: ALICE,
+      capabilities: { roots: { listChanged: PATH }, sampling: { tools: [27821234567, "number"] } },
+    });
+    const report = await reportOf(row);
+    expect(report.shapes[0]!.capabilities).toEqual({
+      roots: { listChanged: "string" },
+      sampling: { tools: ["number", "number"] },
+    });
+  });
+
+  it("reads the marker an older row holds for a long string as a string", async () => {
+    const marker = { _truncated: true };
+    const capabilities = { roots: { listChanged: marker, note: marker }, sampling: {} };
+    const alone = await onlyShapeOf(modernRow({ capabilities, reporterLabel: ALICE }));
+    // Only `note` is a key the client sent and the specification does not name.
+    expect(alone).toMatchObject({ withheld_key_paths: 1 });
+    expect(alone.capabilities).toEqual({
+      roots: { listChanged: "string", ...WITHHELD },
+      sampling: {},
+    });
+
+    const both = await onlyShapeOf(
+      modernRow({ capabilities, reporterLabel: ALICE }),
+      modernRow({ capabilities, reporterLabel: BOB }),
+    );
+    expect(both.capabilities).toEqual({
+      roots: { listChanged: "string", note: "string" },
+      sampling: {},
+    });
+  });
+
+  it("reads only that exact marker as a string", async () => {
+    const capabilities = { roots: { listChanged: { _truncated: true, more: true } } };
+    const shape = await onlyShapeOf(modernRow({ capabilities }));
+    expect(shape.capabilities).toEqual({ roots: { listChanged: WITHHELD } });
+    const off = { roots: { listChanged: { _truncated: false } } };
+    expect((await onlyShapeOf(modernRow({ capabilities: off }))).withheld_key_paths).toBe(1);
+  });
+
+  it("holds a key named __proto__ that two labels sent as an ordinary key", async () => {
+    const stored = declaring(JSON.parse('{"roots":{"__proto__":{"x":true}}}'));
+    const shape = await onlyShapeOf(
+      modernRow({ ...stored, reporterLabel: ALICE }),
+      modernRow({ ...stored, reporterLabel: BOB }),
+    );
+    expect(JSON.stringify(shape.capabilities)).toBe('{"roots":{"__proto__":{"x":true}}}');
+  });
+});
+
 describe("declarations the report cannot hold", () => {
   it.each([
     ["a revision that is not a date", modernRow({ protocolRevision: "acme-secret" })],
@@ -750,6 +989,17 @@ describe("declarations the report cannot hold", () => {
     [
       "a defined capability nested past 16 levels",
       modernRow(declaring({ roots: JSON.parse('{"a":'.repeat(17) + "1" + "}".repeat(17)) })),
+    ],
+    [
+      "a labelled declaration nested thousands deep",
+      modernRow({
+        ...declaring({ roots: { x: JSON.parse("[".repeat(3000) + "]".repeat(3000)) } }),
+        reporterLabel: ALICE,
+      }),
+    ],
+    [
+      "an older row's marker for a whole defined capability",
+      modernRow({ capabilities: { roots: { _truncated: true } } }),
     ],
     ["no revision", modernRow({ protocolRevision: null })],
     ["a version that is not a string", modernRow({ client: { version: { _type: "number" } } })],
@@ -766,12 +1016,17 @@ describe("declarations the report cannot hold", () => {
 
   it("keeps a null inside a defined capability", async () => {
     const roots = { listChanged: null };
-    expect((await onlyShapeOf(modernRow(declaring({ roots })))).capabilities).toEqual({ roots });
+    const row = modernRow({ ...declaring({ roots }), reporterLabel: ALICE });
+    expect((await onlyShapeOf(row)).capabilities).toEqual({ roots });
   });
 
   it("keeps a defined capability nested 16 levels deep", async () => {
-    const roots = JSON.parse('{"a":'.repeat(16) + "1" + "}".repeat(16));
-    expect((await onlyShapeOf(modernRow(declaring({ roots })))).capabilities).toEqual({ roots });
+    const roots = JSON.parse('{"a":'.repeat(16) + "true" + "}".repeat(16));
+    const shape = await onlyShapeOf(
+      modernRow({ ...declaring({ roots }), reporterLabel: ALICE }),
+      modernRow({ ...declaring({ roots }), reporterLabel: BOB }),
+    );
+    expect(shape.capabilities).toEqual({ roots });
   });
 
   it("keeps an empty string and a string too long to store", async () => {
@@ -785,8 +1040,10 @@ describe("declarations the report cannot hold", () => {
   });
 
   it("refuses to return an invalid report, without quoting client text", async () => {
-    const row = modernRow({ client: { version: "acme-secret".repeat(20) } });
-    const failure = buildReport([row], CONTEXT);
+    // Over 200 characters, so two labels must send it to reach the schema.
+    const client = { version: "acme-secret".repeat(20) };
+    const rows = [ALICE, BOB].map((reporterLabel) => modernRow({ client, reporterLabel }));
+    const failure = buildReport(rows, CONTEXT);
     await expect(failure).rejects.toThrow("shapes.0.clientInfo_version");
     await expect(failure).rejects.not.toThrow("acme");
   });
