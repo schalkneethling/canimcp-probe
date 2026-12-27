@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { EncounterView } from "../src/encounter.ts";
 import type { Observation, ObservedRequest } from "../src/observation.ts";
-import { describeObservation, type ToolTextContext } from "../src/tool-text.ts";
+import {
+  describeObservation,
+  storageFacts,
+  type RowStorage,
+  type ToolTextContext,
+} from "../src/tool-text.ts";
 
 const FORGET_URL = "https://probe.example.test/forget";
 
@@ -72,6 +77,20 @@ describe("tool text", () => {
       `Delete this observation: curl -i '${FORGET_URL}' -H 'Content-Type: application/json' -d '{"observation_id":"${observed.observationId}"}'`,
     );
   });
+
+  it.each<RowStorage>(["stored", "failed", "after-reply"])(
+    "gives the JSON the same facts as the text: %s",
+    (storage) => {
+      const facts = storageFacts(observed.observationId, context({ storage, retentionDays: 30 }));
+      const lines = describeObservation(observed, context({ storage, retentionDays: 30 })).split(
+        "\n",
+      );
+      expect(facts.status).toBe(storage);
+      expect(facts.message).toContain("after 30 days");
+      expect(lines).toContain(`Retention: ${facts.message}`);
+      expect(lines).toContain(`Delete this observation: ${facts.deleteCommand}`);
+    },
+  );
 
   it("tells not sent apart from empty, and truncated from both", () => {
     const lines = describeObservation(

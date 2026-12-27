@@ -47,9 +47,8 @@ This adds the probe to the current project only. Start `claude` in that project 
 
 > Call the describe_observation tool from the canimcp-probe server and show me its full result.
 
-Claude Code shows the result as JSON, without the deletion command and without saying whether the
-observation was stored. The id you need to delete it is
-`observationId`.
+Claude Code shows the result as JSON. `storage` says whether the observation was stored, and gives the
+command that deletes it.
 
 To remove the probe again:
 
@@ -182,8 +181,10 @@ Method: tools/call
 - **Retention** says how long the observation is kept, and the next line is the command that deletes it. If
   a daily limit was reached, the line is **Stored: no (daily cap)** instead.
 
-Some clients show most of these facts as JSON instead, and an assistant may shorten or reword them, so ask for the
-full result.
+Some clients show JSON instead. It holds what the probe saw in this request, and `storage` says whether
+the observation was stored and how to delete it. It leaves out the list of what the probe never records
+and, for a legacy client, everything about its session, including the **Declared** lines. An assistant may
+also shorten or reword the result, so ask for the full result.
 
 ## What the probe cannot see
 
