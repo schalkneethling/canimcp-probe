@@ -48,9 +48,9 @@
               <li>protocol revision, as sent</li>
               <li>clientInfo name, version and title</li>
               <li>
-                declared capabilities: values under the keys the MCP specification defines
-                (sampling, elicitation, roots, tasks) as sent, and under every other key only each
-                value's type
+                declared capabilities: their keys as sent, and each value reduced to its type,
+                except true, false and null under the keys the MCP specification defines (sampling,
+                elicitation, roots, tasks)
               </li>
               <li>
                 header presence and match facts (whether a header was present, and whether it
@@ -101,14 +101,14 @@
         <h3>Limits on what is recorded</h3>
         <ul class="rules" id="recorded-rules">
           <li>
-            Every stored string is capped at 200 characters, including each string under a
-            capability key the MCP specification defines. Over the cap, the stored value is
+            Every stored string is capped at 200 characters. Over the cap, the stored value is
             {"_truncated": true}.
           </li>
           <li>
-            Under experimental, extensions and any other capability key the MCP specification does
-            not define, every value is replaced by its JSON type name ("string", "number", "boolean"
-            or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200
+            Inside capabilities, every string and number is replaced by its JSON type name ("string"
+            or "number"). Under experimental, extensions and any other capability key the MCP
+            specification does not define, true, false and null are replaced too ("boolean" or
+            "null"). Keys, nesting and array lengths are kept. A capability key longer than 200
             characters is left out at every depth, because a key is free text too.
           </li>
           <li>
@@ -138,9 +138,9 @@
           links your observations to each other for as long as you use it. The label is optional.
         </p>
         <p>
-          The client name, version and title, the capabilities, the method and the protocol revision
-          are stored as your client sent them, within the limits above. If any of them identifies
-          you, such as a client named after you, the probe stores that too.
+          The client name, version and title, the names of the capabilities, the method and the
+          protocol revision are stored as your client sent them, within the limits above. If any of
+          them identifies you, such as a client named after you, the probe stores that too.
         </p>
       </section>
 
@@ -226,13 +226,29 @@
           >. Reporter labels and observation ids are not in them.
         </p>
         <p>
-          A client's name and title are published only if canimcp already lists the client, or if at
-          least two reporter labels sent it. The same goes for the name of an extension or of any
-          other capability the MCP specification does not define: it is published only if it is a
-          known extension, or if at least two reporter labels sent it. The client's version and the
-          capabilities the MCP specification defines are published either way. Published reports
-          cannot be retracted, so deleting your observations does not change a report that is
-          already out.
+          Text your client chose is published only if at least two reporter labels sent it, with
+          these exceptions, which are published either way:
+        </p>
+        <ul>
+          <li>
+            the name of a client that canimcp already lists, also with the version of the mcp-remote
+            proxy after it
+          </li>
+          <li>
+            a version of 64 characters or fewer that uses only unaccented letters, digits, full
+            stops (.), plus signs (+), underscores (_) and hyphens (-)
+          </li>
+          <li>
+            the name of a capability, or of a setting inside one, that the MCP specification defines
+          </li>
+          <li>the name of a known extension</li>
+          <li>the protocol revision, which is published only if it is a date</li>
+        </ul>
+        <p>
+          The rule covers the client's name, title and version, and the names of capabilities,
+          extensions and settings. A setting's value is never published as text or a number, only as
+          true, false, null or its type. Published reports cannot be retracted, so deleting your
+          observations does not change a report that is already out.
         </p>
       </section>
 
