@@ -260,7 +260,7 @@ This does not stop a run that has already started or is waiting. List every unfi
 each with `gh run cancel` and its id, until the list is empty:
 
 ```bash
-gh run list --workflow export-report.yml --limit 1000 --json databaseId,status --jq '.[] | select(.status != "completed")'
+gh api --paginate 'repos/{owner}/{repo}/actions/workflows/export-report.yml/runs?per_page=100' --jq '.workflow_runs[] | select(.status != "completed") | {id, status}'
 ```
 
 ### Stop storing
