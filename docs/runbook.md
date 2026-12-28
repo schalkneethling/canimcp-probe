@@ -189,12 +189,16 @@ offers to turn it back on.
 
 `.github/workflows/dependency-triage.yml` runs [dependency-triage](https://github.com/schalkneethling/dependency-triage)
 on one Dependabot pull request and posts a comment on it. It starts only by hand, because a review can
-use SubQ and Claude, which cost money: with the default limits at most about $1.30, and usually far less.
+use SubQ and Claude, which cost money: with the default limits at most about $1.31.
 
 Set it up once, as the [guide of the Action](https://github.com/schalkneethling/dependency-triage#setup)
 describes. It needs the secret `SUBQ_API_KEY` and the variables `ANTHROPIC_FEDERATION_RULE_ID`,
 `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The variables
 hold no secret: Anthropic accepts only a token that GitHub signs for this workflow file on `main`.
+
+The Console did not save the rule without the claim `event_name`, so the rule has it with the value
+`workflow_dispatch`. Change the rule before you give the workflow another trigger, or Anthropic refuses
+the token.
 
 Then review a pull request by its number:
 
