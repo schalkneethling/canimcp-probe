@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       # The Action has no release yet. This is its main branch of 27 December 2026.
-      - uses: schalkneethling/dependency-triage@fd71b572f8854852522abda61b6da589a2d67350 # main
+      - uses: schalkneethling/dependency-triage@a91ad10df510da1271cf07a768d15ea448934e3f # main
         with:
           pull-request: ${{ inputs.pull-request }}
           subq-api-key: ${{ secrets.SUBQ_API_KEY }}
