@@ -91,11 +91,11 @@ Feature: One modern request observed end to end
     And the capabilities are stored as {"_truncated": true, "keys": [...], "keys_complete": true}
 
   # Test: test/normalise.test.ts, "strings inside capabilities"
-  Scenario: A long string inside capabilities is capped like any other string
-    Given capabilities with a 201-character string nested inside `experimental`
+  # Issues #32 and #38 replaced the cap with the type name.
+  Scenario: A long string inside capabilities is stored as its type
+    Given capabilities with a 201-character string nested inside `sampling`
     When they are stored
-    Then that string is stored as {"_truncated": true}
-    And the rest of the capabilities are stored as sent
+    Then that string is stored as "string"
 
   # Test: test/normalise.test.ts, "keys_complete"
   Scenario: Over-long and overflowing keys make the key list incomplete

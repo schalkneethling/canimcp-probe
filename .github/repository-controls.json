@@ -12,7 +12,7 @@
   },
   "workflowPermissions": {
     "defaultWorkflowPermissions": "read",
-    "canApprovePullRequestReviews": false
+    "canApprovePullRequestReviews": true
   },
   "security": {
     "dependabotAlerts": true,

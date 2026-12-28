@@ -69,9 +69,21 @@ curl http://localhost:8787/cdn-cgi/local/scheduled
   which a test keeps in step with `docs/pilot-spec.md`.
 - `public/` holds the landing page and the privacy notice, served as static assets. When
   `src/privacy-lists.json` changes, change the lists on both pages too: `test/pages/` fails until
-  they match. The pages use `https://probe.example` until issue #11 chooses the real domain.
+  they match. The pages state the address in `wrangler.jsonc`, and `test/deployment.test.ts` keeps
+  the two in step.
+- `src/report/schema.ts` defines the observation report once, in Zod. Its JSON Schema is generated
+  into `schema/` and `public/schema/`: run `vp run schema:write` after a change, and never edit the
+  JSON. A published version never changes in a way that makes an older report invalid or gives a
+  field another meaning; that needs version 2.
+- `src/aggregate/` turns stored rows into a report. It is not part of the Worker. Its
+  `known-names.ts` holds the client names and extension ids a report may publish from one reporter.
+- `scripts/export-report.ts` reads the deployed probe's rows and writes `reports/`. Its log is public,
+  so print only counts and the message of a `PublicError`. `test/fixtures/golden-report.json` is the
+  report for `test/fixtures/observations-dump.json`, byte for byte: when a change to the report is
+  intended, check the new golden file by hand.
 - `migrations/` holds the D1 schema. Each file runs once, in name order, through
   `wrangler d1 migrations apply`.
+- `docs/runbook.md` says how the probe is deployed, and how to read its live logs.
 - `docs/adr/` holds the decision records. Copy `0000-template.md` for a new one.
 - `scenarios/` holds each issue's acceptance criteria as Cucumber scenarios.
 - `spikes/` holds frozen spike code, kept as evidence for the decision records. The root checks

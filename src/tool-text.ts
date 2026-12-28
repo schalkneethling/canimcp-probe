@@ -8,7 +8,10 @@ import type {
 } from "./observation.ts";
 import { forgetCommand } from "./forget.ts";
 import type { EncounterView } from "./encounter.ts";
+import { REPORTER_LABEL_HEADER } from "./edge.ts";
 import privacyLists from "./privacy-lists.json" with { type: "json" };
+
+const NO_LABEL = `(none; a client can send one in the ${REPORTER_LABEL_HEADER} header, or in the URL as /mcp/r/<label>)`;
 
 /**
  * What became of this request's row when the tool answered: stored, failed
@@ -31,6 +34,38 @@ export type ToolTextContext = {
   encounter: EncounterView | null;
 };
 
+/** What became of an observation, for a client that shows the tool's JSON and not its text. */
+export type StorageFacts = {
+  status: RowStorage;
+  /** The outcome in words, with the retention period if there is one. */
+  message: string;
+  /** The command that deletes the observation; `null` when it was not stored. */
+  deleteCommand: string | null;
+};
+
+/**
+ * What the JSON says about storage. The text is built from the same facts, so
+ * the two cannot disagree. A row a daily cap refused was never stored, so
+ * there is nothing to keep or delete.
+ */
+export function storageFacts(
+  observationId: string,
+  { forgetUrl, retentionDays, storage }: Omit<ToolTextContext, "encounter">,
+): StorageFacts {
+  if (storage === "capped") {
+    return {
+      status: storage,
+      message: "the probe did not store this observation, because a daily cap was reached",
+      deleteCommand: null,
+    };
+  }
+  return {
+    status: storage,
+    message: RETENTION_TEXT[storage](retentionDays),
+    deleteCommand: forgetCommand(forgetUrl, observationId),
+  };
+}
+
 /**
  * The text `describe_observation` returns: one `Label: value` pair per line,
  * with no alignment and no table, so it reads the same in a terminal and in a
@@ -38,8 +73,9 @@ export type ToolTextContext = {
  */
 export function describeObservation(
   observed: ObservedRequest,
-  { forgetUrl, retentionDays, storage, encounter }: ToolTextContext,
+  { encounter, ...context }: ToolTextContext,
 ): string {
+  const { message, deleteCommand } = storageFacts(observed.observationId, context);
   const lines: [string, string][] = [
     ["Observation id", observed.observationId],
     ["Received at", observed.receivedAt],
@@ -56,19 +92,18 @@ export function describeObservation(
     ["HTTP method", observed.httpMethod],
     ["Accept", observed.accept],
     ["Origin", observed.origin],
-    ["Reporter label", observed.reporterLabel ?? "(none)"],
+    ["Reporter label", observed.reporterLabel ?? NO_LABEL],
     ["Shape id", observed.shapeId ?? "(none)"],
     // A tools/call row is stored before the tool answers, so this reports the
     // outcome, except in a batch, whose row is written after the reply. A row
-    // a daily cap refused was never stored, so there is nothing to keep or
-    // delete.
-    ...(storage === "capped"
+    // a daily cap refused has no command.
+    ...(deleteCommand === null
       ? [["Stored", "no (daily cap)"] satisfies [string, string]]
       : ([
-          ["Retention", RETENTION_TEXT[storage](retentionDays)],
-          ["Delete this observation", forgetCommand(forgetUrl, observed.observationId)],
+          ["Retention", message],
+          ["Delete this observation", deleteCommand],
         ] satisfies [string, string][])),
-    ["Never recorded", privacyLists.neverRecorded.join("; ")],
+    ["Never recorded by the probe", privacyLists.neverRecorded.join("; ")],
   ];
   return lines.map(([label, value]) => `${label}: ${value}`).join("\n");
 }

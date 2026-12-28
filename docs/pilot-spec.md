@@ -2,7 +2,7 @@
 
 This spec answers the six questions in [blues/canimcp#32](https://github.com/blues/canimcp/issues/32) with a concrete choice each, shows a sample observation report built from a real field test, and ends with the questions whose answers change the design. Nothing on the canimcp side starts until Brandon agrees or amends it.
 
-**Status:** draft for review, December 2026. **Evidence:** the SDK spike ([ADR-0001](adr/0001-sdk-strategy.md)) and the field test with released clients ([findings](findings/field-test-2026-12.md)). **Sample:** [`sample-observation-report.json`](sample-observation-report.json), which validates against [`observation-report.schema.json`](observation-report.schema.json).
+**Status:** draft for review, December 2026. **Evidence:** the SDK spike ([ADR-0001](adr/0001-sdk-strategy.md)) and the field test with released clients ([findings](findings/field-test-2026-12.md)). **Sample:** [`sample-observation-report.json`](sample-observation-report.json), which validates against [`schema/observation-report.v1.json`](../schema/observation-report.v1.json).
 
 ## How it works, in one paragraph
 
@@ -62,7 +62,7 @@ These rows are proposals for Brandon to accept, change or drop one by one. They 
 | Declared `roots`                                                        | `roots.list`                |                                                                                                                                                                                                                                                                                                                                                            |
 | Declared `sampling`                                                     | `sampling.createMessage`    |                                                                                                                                                                                                                                                                                                                                                            |
 | Declared `sampling.tools`                                               | `sampling.tools`            |                                                                                                                                                                                                                                                                                                                                                            |
-| Declared `elicitation` as an empty object, or with `form`               | `elicitation.create`        | An empty object means form mode, as canimcp's Apify import already reads it.                                                                                                                                                                                                                                                                               |
+| Declared `elicitation` as an empty object, or with `form`               | `elicitation.create`        | An empty object means form mode, as canimcp's Apify import already reads it. An object with `_withheld` is not empty (section 6).                                                                                                                                                                                                                          |
 | Declared `elicitation.url`                                              | `elicitation.url`           |                                                                                                                                                                                                                                                                                                                                                            |
 | A GET-first opening in the deprecated HTTP+SSE style                    | `transport.sse`             | **Reported only, never promoted or ingested.** The probe answers it with 405, so it shows an attempt, not support. A GET carries no `clientInfo`, so it can only be tied to a client through a session id, and the field test shows a false positive: `mcp-remote` running with `--transport http-only` still sent five GET requests without a session id. |
 
@@ -70,13 +70,13 @@ The table has no row for `logging.message`, because the probe advertises no `log
 
 It has no row for `subscriptions.listen` either, although the field test suggests modern clients call it. Claude Code and MCP Inspector 2.19.0 each sent requests that stayed open as streams, and the server acknowledged Inspector's with `notifications/subscriptions/acknowledged`. But the spike wrote a request's record only after its reply finished, so the method of those requests was never recorded, and calling `subscriptions/listen` against a server that sends no notifications says little about whether a client handles them. The row is a follow-up for when the probe records each request on arrival (issue #5).
 
-It has no row for any `tasks.*` or `skills.*` feature. Claude Code and MCP Inspector 2.19.0 declare the `io.modelcontextprotocol/tasks` extension, and Inspector 2.19.0 also declares `io.modelcontextprotocol/skills`. But declaring an extension does not say which of `tasks.tools`, `tasks.get`, `tasks.update` and `tasks.cancel`, or which `skills.*` feature, a client supports, and the report publishes only the extension's key paths. This is the same restraint canimcp shows for Apify's `tasks` key (commits `f7994d7` and `e035c21`), and it holds until Brandon says otherwise.
+It has no row for any `tasks.*` or `skills.*` feature. Claude Code and MCP Inspector 2.19.0 declare the `io.modelcontextprotocol/tasks` extension, and Inspector 2.19.0 also declares `io.modelcontextprotocol/skills`. But declaring an extension does not say which of `tasks.tools`, `tasks.get`, `tasks.update` and `tasks.cancel`, or which `skills.*` feature, a client supports, and the report publishes only the extension's id. This is the same restraint canimcp shows for Apify's `tasks` key (commits `f7994d7` and `e035c21`), and it holds until Brandon says otherwise.
 
 One detail for the Apify import, which this spec does not change: `scripts/import-apify.ts` maps `elicitation.url` only when the value is `true`. Every client in the field test sent `"url": {}`, an object, so if Apify's data follows the wire format, that check would miss it.
 
 #### Worked example: the Claude Code shape
 
-The sample report's first shape (`ba10e2d77c142287`) is Claude Code 2.1.333. Its capabilities are `roots`, `elicitation` with `form` and `url`, and the `io.modelcontextprotocol/tasks` extension. It called `server/discover`, `tools/list` and `tools/call`. Under the table above, canimcp's ingest would derive these cells, all `yes` with provenance `observed`:
+The sample report's first shape (`ba3f10b93a1ca342`) is Claude Code 2.1.333. Its capabilities are `roots`, `elicitation` with `form` and `url`, and the `io.modelcontextprotocol/tasks` extension. It called `server/discover`, `tools/list` and `tools/call`. Under the table above, canimcp's ingest would derive these cells, all `yes` with provenance `observed`:
 
 | Feature                                 | Because                                      |
 | --------------------------------------- | -------------------------------------------- |
@@ -95,17 +95,17 @@ The `tasks` extension produces nothing, by the restraint above. None of these ce
 
 A single observation can move a cell from `unknown` to a reported state, shown with a distinct label. Promotion to a canonical `yes` needs the corroboration above. Brandon suggested that two client versions could also count. The recommendation here is narrower: two versions corroborate only when they come from two distinct reporter labels, because one person running two versions is still one source. Otherwise a maintainer reviews.
 
-The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell that follows from the shape's own fields: its era and its declared capabilities. A cell that follows from a method, such as `tools.list` from a `tools/list` call, needs more, because two labels can send the same shape while only one of them calls `tools/list`. So each method in a shape carries its own `reporters` count, and a method-derived cell is corroborated by that count, not the shape's. `transport.streamable_http` needs neither, because every encounter begins with a POST. For example, if two labels send identical declarations and only the first calls `tools/call` twice, the shape has `reporters: 2`, but `tools/call` has `requests: 2` and `reporters: 1`, so `tools.call` is not promoted; repeated calls from one label never count as a second reporter. Across shapes the report cannot prove two labels: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more, counted per method for a method-derived cell. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
+The report can prove two distinct labels only within one shape. A shape's `reporters` count says how many labels sent that exact shape, so `reporters: 2` or more corroborates every cell that follows from the shape's own fields: its era and its declared capabilities. A cell that follows from a method, such as `tools.list` from a `tools/list` call, needs more, because two labels can send the same shape while only one of them calls `tools/list`. So each method in a shape carries its own `reporters` count, and a method-derived cell is corroborated by that count, not the shape's. `transport.streamable_http` needs neither, because every encounter begins with a POST. For example, if two labels send identical declarations and only the first calls `tools/call` twice, the shape has `reporters: 2`, but `tools/call` has `requests: 2` and `reporters: 1`, so `tools.call` is not promoted; repeated calls from one label never count as a second reporter. A call counts for a label only when the same label opened the session, and a request the probe refused before routing it counts for no method. Across shapes the report cannot prove two labels: two versions with `reporters: 1` each may come from one person or two, and the per-client `reporters` count covers all versions without saying who sent which capability. So the ingester promotes a cell automatically only when one shape that implies it has `reporters` of 2 or more, counted per method for a method-derived cell. When the evidence is spread over several shapes, the cell goes to maintainer review, and a client block with `reporters: 1` shows the reviewer it came from one label.
 
 ### What a reporter label is
 
-A reporter label is an optional random string the developer puts in the endpoint path, `/mcp/r/<label>`, matching `^[A-Za-z0-9_-]{8,32}$`. Anything else is treated as no label, and the request is still served. The label is the only thing that tells two reporters apart, because the probe stores no IP address and no User-Agent.
+A reporter label is an optional random string the developer sends in a `Reporter-Label` request header or, when the client cannot set headers, puts in the endpoint path, `/mcp/r/<label>`. It matches `^[A-Za-z0-9_-]{8,32}$`. The header is the better place, because Cloudflare records URLs (see below). When both carry a valid label, the header's is used. A malformed label counts as absent, so a malformed header does not hide a valid label in the path. With no valid label in either place, the request is still served, without a label. A legacy client must send the same label for its whole session, because a call whose label differs from its initialize is counted without a reporter. The label is the only thing that tells two reporters apart, because the probe stores no IP address and no User-Agent.
 
 ### How it can be gamed, and what limits it
 
 The obvious attack is one person inventing many labels to fake corroboration. Labels are free, so the defence is not the label; it is that canonical data still passes through canimcp's pull-request review, and the published report shows counts a reviewer can judge. Three mechanisms limit cost and noise:
 
-- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged by the probe. Cloudflare's rate limiter keeps a counter for that key during its window, which is the one place an IP-derived value lives, briefly and outside the probe's data. The reporter label is a second, narrower key, so neither many labels from one address nor one label from many addresses gets past it. An IPv6 address is keyed on its /64 prefix, because one host is commonly given a whole /64. A limited request gets 429 with `Retry-After: 60` and no stored row. The limit is 100 requests a minute per key, approximate and counted per Cloudflare location. If the limiter fails on a request to the MCP endpoint, the request is served, because the daily caps still bound what is stored; a deletion request gets 503 instead, because no cap bounds deletions. Deletion requests are counted separately from MCP requests, so a client that is over the limit does not block its developer's deletion. If the Worker has no limiter binding at all, it refuses every request with 500, because that is a configuration error.
+- **Rate limiting** keys on a transient IP-derived value that exists only inside the limiter call and is never stored or logged by the probe. Cloudflare's rate limiter keeps a counter for that key during its window, which is the one place the probe's own code puts an IP-derived value, briefly and outside the probe's data. Separately, Cloudflare keeps sampled traffic records for the domain, with IP addresses and URLs, for at least 31 days; the privacy notice says so. The reporter label is a second, narrower key, so neither many labels from one address nor one label from many addresses gets past it. An IPv6 address is keyed on its /64 prefix, because one host is commonly given a whole /64. A limited request gets 429 with `Retry-After: 60` and no stored row. The limit is 100 requests a minute per key, approximate and counted per Cloudflare location. If the limiter fails on a request to the MCP endpoint, the request is served, because the daily caps still bound what is stored; a deletion request gets 503 instead, because no cap bounds deletions. Deletion requests are counted separately from MCP requests, so a client that is over the limit does not block its developer's deletion. If the Worker has no limiter binding at all, it refuses every request with 500, because that is a configuration error.
 - **A per-label daily cap** of 500 rows stops one label from flooding the store by accident. It is not a firm limit on a person: a new label starts at zero, and so does a label whose rows were deleted with `/forget`.
 - **A global daily cap** of 7,000 rows stops storing once reached, while the protocol is still served and the tool says nothing was stored, and it raises one alert line. An attacker can exhaust it, which blocks legitimate observations for the rest of that day. So it protects cost, not data quality.
 
@@ -135,9 +135,22 @@ No released client in the field test sent an SDK default name or omitted `client
 
 ### Which names are published
 
-A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_name: null`, `clientInfo_title: null` and `clientInfo_suppressed: true`, because a title can repeat the name; its version stays, so each version is still its own shape. The shape id is computed over the published fields only, so it never hashes a withheld name. Two consequences follow: two different suppressed clients with the same version and capabilities share one shape, and a shape's id changes in the report where its name is first published.
+A name appears in the public report only if it is on a known-client allowlist (canimcp's client names and ids) or was seen from at least two distinct reporter labels. Otherwise the shape is published with `clientInfo_name: null`, `clientInfo_title: null` and `clientInfo_suppressed: true`, because a title can repeat the name. A name over 200 characters is always withheld, and a title is not published when no name was sent. The shape id is computed over the published fields only, so it never hashes a withheld name. Two consequences follow: two different suppressed clients with the same version and capabilities share one shape, and a shape's id changes in the report where its name, title, version, or a capability key it declares, is first published.
 
-This keeps a one-off name, such as an internal tool's, out of the public report, but it does not remove every free-text field. A suppressed shape still publishes its version string (capped at 200 characters) and the capabilities the MCP specification defines (`roots`, `sampling`, `elicitation`, `tasks`) as sent, within the 8 KiB cap. Every other capability key, including `experimental` and `extensions`, is published as key paths only, and a JSON-RPC method outside the client methods the MCP SDK defines is counted under `other`. Holding back whole shapes until two reporter labels have seen them would close the gap at the cost of hiding new clients; that is listed as an option, not chosen.
+This keeps a one-off name, such as an internal tool's, out of the public report. The other fields that hold a client's own text follow the same rule, because a report is public before anyone reviews it and anyone can send a name from the allowlist (Brandon's answers to questions 15 to 18):
+
+| Field          | Published from a single label when                                                         | Otherwise                                     |
+| -------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Name           | it is on the allowlist                                                                     | `null`, with `clientInfo_suppressed: true`    |
+| Title          | never                                                                                      | `{"_withheld": true}`                         |
+| Version        | it has 64 characters or fewer and uses only ASCII letters, digits and `. + _ -`            | `{"_withheld": true}`                         |
+| Capability key | it is a known extension id, or a published MCP revision names it in that place (section 6) | left out, and counted in `withheld_key_paths` |
+
+Two distinct reporter labels publish any of them, with four exceptions: a name over 200 characters, a title sent without a name, and a top-level key named `_truncated` or `__proto__`. `{"_withheld": true}` tells "withheld" apart from "not sent", which is `null`; a suppressed shape's title is `null` either way. A title or version over 200 characters is `{"_truncated": true}`. Two versions of one client that are both withheld, with everything else equal, share one shape, so such a shape cannot give canimcp a version.
+
+One person can still publish three things of their own choice: a version such as `alice-1`, which Brandon accepted because the report needs versions; any date as the protocol revision, because a revision is checked only for being a date; and the pattern of booleans and lists inside the four defined capabilities.
+
+A JSON-RPC method outside the client methods the MCP SDK defines is counted under `other`. Holding back whole shapes until two reporter labels have seen them would close the gap at the cost of hiding new clients; that is listed as an option, not chosen.
 
 ### What privacy costs identity
 
@@ -155,18 +168,18 @@ These are copied verbatim into issue #5, which implements them.
 Recorded for each observation:
 - protocol revision, as sent
 - clientInfo name, version and title
-- declared capabilities: values under the keys the MCP specification defines (sampling, elicitation, roots, tasks) as sent, and under every other key only each value's type
+- declared capabilities: their keys as sent, and each value reduced to its type, except true, false and null under the keys the MCP specification defines (sampling, elicitation, roots, tasks)
 - header presence and match facts (whether a header was present, and whether it matched the body), never the header value
 - the JSON-RPC method
 - the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)
 - whether an Origin header was present, and whether the probe accepted it
 - the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated
 - the date and time the request arrived
-- an optional reporter label, from the endpoint path
+- an optional reporter label, from the Reporter-Label header or the endpoint path
 - a random observation id
 - the session id the probe minted, used as the encounter id that joins a legacy session's requests
-Every stored string is capped at 200 characters, including each string under a capability key the MCP specification defines. Over the cap, the stored value is {"_truncated": true}.
-Under experimental, extensions and any other capability key the MCP specification does not define, every value is replaced by its JSON type name ("string", "number", "boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.
+Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.
+Inside capabilities, every string and number is replaced by its JSON type name ("string" or "number"). Under experimental, extensions and any other capability key the MCP specification does not define, true, false and null are replaced too ("boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.
 Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.
 ```
 
@@ -189,6 +202,10 @@ Never recorded:
 
 Rows are purged after 90 days. The daily counts behind the caps in section 4 hold a reporter label too, and the same daily purge deletes every count from before the current UTC day. A developer can delete one observation by its id, or all rows for their reporter label, with a `POST /forget` request; the tool's reply gives the exact `curl` command for its own observation. The body is JSON, either `{ "observation_id": "..." }` or `{ "reporter_label": "<label>" }`. Knowing the id or the label is the only authentication, so anyone who learns or guesses a label can delete its rows, which is a reason to use a long random one. A deletion is answered with 204, and an unknown id, a malformed id and a label with no rows all get the same 404, so a miss never says why it missed. A row that is still being written when a deletion runs can be stored just after it, so a developer who has just used the probe should send the request again after a few seconds. The probe does not remember deletions to block late rows, because that would mean storing the label it was asked to forget. Deleting by label also deletes that label's daily counts, whatever their day. Deleting by id leaves that label's count, and either deletion leaves the global count. A count can hold the random id of the last row it admitted, even when that row is gone, until the first purge after the count's own UTC day ends. The command is written for a POSIX shell. Published reports are aggregates and cannot be retracted, and the privacy notice says so.
 
+### How the report is built
+
+Once a week a GitHub Actions workflow, `export-report.yml`, reads the stored rows with a Cloudflare token that can only read D1, builds the report and opens a pull request with it. A report covers the last 89 complete UTC days, or every day since the probe went public if that is shorter: today is not over, and the daily purge has already deleted part of the oldest day. The rows, with their reporter labels, exist on the workflow's temporary machine while it runs. The workflow's log is public, so the export prints only counts and error codes. The report is public from the moment the workflow pushes its branch, before anyone reviews it, so the review decides only whether the report joins `main`. The publication rules in section 5 have to hold on their own.
+
 ### The report's data statement
 
 The reporter label is a persistent pseudonymous identifier: it links a person's observations to each other, even though it does not name them. So the report's data statement says:
@@ -201,11 +218,13 @@ It never claims nothing personal is stored.
 
 ### Extension and experimental capabilities
 
-The probe database stores the capabilities the MCP specification defines (`sampling`, `elicitation`, `roots`, `tasks`) as sent, with each string inside them capped at 200 characters. Under `experimental`, `extensions` and any other key the specification does not define, it stores only each value's JSON type name, never the value, so free text under those keys, such as a local path or a token, never reaches the database (Brandon's answer to question 14). Under the four defined keys a string of up to 200 characters is still stored as sent; issue #38 proposes closing that too. The whole is capped at 8 KiB. The published report includes only the key paths of `experimental` and `extensions`, never their values, because those values are free-form and can carry vendor detail. Any other top-level key the MCP specification does not define is treated the same way. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
+The probe stores no string or number from inside capabilities, only its JSON type name, so free text such as a local path or a token does not reach the database through a value (Brandon's answers to questions 14 and 16). Rows stored before issue #38 can still hold strings of up to 200 characters and numbers under the four keys named next, until they are deleted or purged; the report reduces those too, but does not remove them from the database. Under the four keys the MCP specification defines with a fixed shape (`sampling`, `elicitation`, `roots`, `tasks`) booleans and nulls are kept as sent, because `roots.listChanged` is one. Under `experimental`, `extensions` and any other key they are replaced by their type too. The whole is capped at 8 KiB. The published report never includes the values under `experimental`, `extensions` and the other undefined keys. It includes a key itself, such as an extension id directly under `extensions`, only when the id is on an allowlist of known extension ids or at least two distinct reporter labels sent it (Brandon's answer to question 15). Every other such key is withheld, because a key can be free text too, such as a local path, and the shape's `withheld_key_paths` says how many were. That count covers only keys the probe stored, so it misses a key over 200 characters, and the keys below `extensions` and `experimental` when the capabilities were over 8 KiB. Keys nested deeper are never published or counted. A top-level key the MCP specification does not define follows the same rule, without the allowlist.
+
+The keys nested under the four defined capabilities are free text as well. One is published if any published revision of the specification names it in that place, so the `roots.listChanged` of a legacy client is not withheld although `2026-07-28` dropped it, or if at least two distinct reporter labels sent it in that place (Brandon's answer to question 17). `elicitation.form.applyDefaults` needs two labels, because it is in the MCP TypeScript SDK's schema but in no published revision. A withheld key takes everything below it along and counts once. The object it was in gets `"_withheld": true`, so `{"elicitation": {"_withheld": true}}` is not the empty object that means form support in section 3. In the sample, Claude Code's `extensions` is published as `{"key_paths": [["io.modelcontextprotocol/tasks"]]}`.
 
 ## The dual-era blind spot
 
-**A client that supports both protocol eras stays modern against the probe, so the probe never sees its legacy declaration or its fallback behaviour.** The probe answers `server/discover`, so a dual-era client has no reason to fall back.
+**A client that supports both protocol eras and tries `server/discover` first stays modern against the probe, so the probe never sees its legacy declaration or its fallback behaviour.** The probe answers `server/discover`, so such a client has no reason to fall back. A dual-era client that is set to legacy, as MCP Inspector 2 is by default, never asks, and then the probe does not see its modern side.
 
 The field test showed it. MCP Inspector 2.19.0 with `--protocol-era auto` called `server/discover`, got an answer, and stayed modern for the whole session. Only a second run in its default legacy mode showed the legacy path. For this client the capabilities were identical in both runs, so the blind spot hid the era, not the capabilities, but that will not hold for every client.
 
@@ -225,525 +244,42 @@ A second gap has the same root. A client that speaks only the older HTTP+SSE tra
 
 ## The sample report
 
-[`sample-observation-report.json`](sample-observation-report.json) was assembled by hand from the field-test logs, applying the rules above, and validates against the schema sketch below. Every shape came from the field test:
+[`sample-observation-report.json`](sample-observation-report.json) was assembled by hand from the field-test logs, applying the rules above, and validates against the report schema below. Every shape came from the field test:
 
 | Shape id           | Client that produced it                    | Version | Revision     | Name in the report                                  |
 | ------------------ | ------------------------------------------ | ------- | ------------ | --------------------------------------------------- |
-| `ba10e2d77c142287` | Claude Code                                | 2.1.333 | `2026-07-28` | published (`claude-code`)                           |
-| `da98d62f0719e10d` | Cursor 3.34.14                             | 1.0.0   | `2025-11-25` | published (`cursor-vscode`)                         |
-| `f5d80725cd7604c9` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0   | `2025-11-25` | published (`cursor-vscode (via mcp-remote 0.18.3)`) |
+| `ba3f10b93a1ca342` | Claude Code                                | 2.1.333 | `2026-07-28` | published (`claude-code`)                           |
+| `e7666b54dcc4771d` | Cursor 3.34.14                             | 1.0.0   | `2025-11-25` | published (`cursor-vscode`)                         |
+| `001fced97d498638` | Cursor 3.34.14 through `mcp-remote` 0.18.3 | 1.0.0   | `2025-11-25` | published (`cursor-vscode (via mcp-remote 0.18.3)`) |
 | `8cebec47268d8bf4` | MCP Inspector, Via Proxy                   | 1.0.6   | `2025-11-25` | suppressed                                          |
 | `21151db702036f4d` | MCP Inspector, Via Proxy                   | 1.0.9   | `2025-11-25` | suppressed                                          |
-| `d906f5fec5da00ec` | MCP Inspector, legacy era                  | 2.19.0  | `2025-11-25` | suppressed                                          |
-| `f9745e84bb127769` | MCP Inspector, `--protocol-era auto`       | 2.19.0  | `2026-07-28` | suppressed                                          |
+| `8614015e4f33d1cc` | MCP Inspector, legacy era                  | 2.19.0  | `2025-11-25` | suppressed                                          |
+| `55a243853f96cb7c` | MCP Inspector, `--protocol-era auto`       | 2.19.0  | `2026-07-28` | suppressed                                          |
 | `cd3efcdd73c878a6` | `mcp-remote`'s connectivity check          | 0.0.0   | `2025-11-25` | suppressed                                          |
 
-Three names are published: `claude-code` and `cursor-vscode` are on canimcp's client list, and `cursor-vscode (via mcp-remote 0.18.3)` passes the allowlist check once the proxy suffix is ignored. Every other name is suppressed, because the field test had no reporter labels, so no name reached two. That is the publication rule working as designed: MCP Inspector would be published once canimcp has a record for it or two people report it. The owner agreed that Claude Code, Cursor and MCP Inspector may be named here, and `mcp-remote` is named in the issue itself.
+Claude Code's title is `{"_withheld": true}`, because no label vouches for it. Three names are published: `claude-code` and `cursor-vscode` are on canimcp's client list, and `cursor-vscode (via mcp-remote 0.18.3)` passes the allowlist check once the proxy suffix is ignored. Every other name is suppressed, because the field test had no reporter labels, so no name reached two. That is the publication rule working as designed: MCP Inspector would be published once canimcp has a record for it or two people report it. The owner agreed that Claude Code, Cursor and MCP Inspector may be named here, and `mcp-remote` is named in the issue itself.
 
-The counts are small: one reporter, no labels, one day, and no shape is corroborated. They also undercount in two ways, both from the spike rather than the design. wrangler's own access lines show 7 requests from Claude Code and 5 from MCP Inspector 2.19.0 in `auto` mode, but the sample counts 5 and 4, because the spike never recorded requests whose replies stayed open as streams. And `mcp-remote` sent five GET requests with no session id, which no shape counts, because a GET without a session id cannot be tied to a client.
+The counts are small: one reporter, no labels, one day, and no shape is corroborated. They also undercount in two ways, both from the spike rather than the design. wrangler's own access lines show 7 requests from Claude Code and 5 from MCP Inspector 2.19.0 in `auto` mode, but the sample counts 5 and 4, because the spike never recorded requests whose replies stayed open as streams. And `mcp-remote` sent five GET requests with no session id, which no shape counts, because a GET without a session id cannot be tied to a client. An aggregated report leaves out the same kind of request, and also a declaration the report cannot hold: a protocol revision that is not a date, a field of the wrong type, or a defined capability nested more than 16 levels deep.
 
-### Schema sketch
+### Report schema
 
-Issue #12 turns this sketch into schema version 1. The field names follow issues #5, #12 and #15, so agreeing to the sketch does not commit anyone to names those issues would then change. The sample validates against it with Ajv (draft-07, `allErrors`, strict mode): `npm run validate` in [`tools/spec-checks`](../tools/spec-checks). The same JSON is in [`observation-report.schema.json`](observation-report.schema.json), and a test checks the two copies are identical.
+The report's schema is version 1, in [`schema/observation-report.v1.json`](../schema/observation-report.v1.json), a draft-07 JSON Schema served at `https://canimcp-probe.browser-compat.dev/schema/observation-report/v1.json`, which is also its `$id`. It is generated from the definition in [`src/report/schema.ts`](../src/report/schema.ts) with `vp run schema:write`, so do not edit the JSON by hand. Version 1 could change in place only until the first report was published. From then on, a change that would make a published report invalid, or a new report invalid under the schema already served, needs a new version at a new URL. The sample validates against it with Ajv (`allErrors`, strict mode): run `npm run validate` in [`tools/spec-checks`](../tools/spec-checks).
 
-<!-- schema-sketch:start -->
+This section held a sketch of the schema until issue #12 replaced it. Version 1 keeps the sketch's field names and differs in these ways:
 
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/schalkneethling/canimcp-probe/blob/main/docs/observation-report.schema.json",
-  "title": "canimcp-probe observation report (sketch)",
-  "description": "Sketch for the pilot spec (issue #3); issue #12 turns it into report schema v1 with these field names. One report covers one observation window and lists one entry per published shape. It holds no canimcp feature ids: mapping protocol facts to features is canimcp's ingest step.",
-  "type": "object",
-  "required": [
-    "report_version",
-    "generated_at",
-    "observation_window",
-    "producer",
-    "data_statement",
-    "licence",
-    "shapes",
-    "clients"
-  ],
-  "additionalProperties": false,
-  "properties": {
-    "report_version": {
-      "const": 1
-    },
-    "generated_at": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "observation_window": {
-      "type": "object",
-      "required": ["from", "to"],
-      "additionalProperties": false,
-      "properties": {
-        "from": {
-          "$ref": "#/definitions/date"
-        },
-        "to": {
-          "$ref": "#/definitions/date"
-        }
-      }
-    },
-    "producer": {
-      "type": "object",
-      "required": ["name", "url", "commit", "environment"],
-      "additionalProperties": false,
-      "properties": {
-        "name": {
-          "const": "canimcp-probe"
-        },
-        "url": {
-          "type": "string",
-          "format": "uri"
-        },
-        "commit": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{7,40}$"
-        },
-        "environment": {
-          "$ref": "#/definitions/text"
-        }
-      }
-    },
-    "data_statement": {
-      "type": "object",
-      "required": ["personal_data_stored", "details"],
-      "additionalProperties": false,
-      "properties": {
-        "personal_data_stored": {
-          "const": "pseudonymous reporter labels only"
-        },
-        "details": {
-          "$ref": "#/definitions/text"
-        }
-      }
-    },
-    "licence": {
-      "const": "CC-BY-4.0"
-    },
-    "shapes": {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/shape"
-      }
-    },
-    "clients": {
-      "type": "array",
-      "description": "One entry per published clientInfo name, across all of its versions. Its reporters count is client-wide and does not say which reporter sent which capability, so it cannot corroborate a single capability. It can only rule corroboration out: reporters 1 means every version came from one label.",
-      "items": {
-        "$ref": "#/definitions/clientSummary"
-      }
-    }
-  },
-  "definitions": {
-    "text": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-    },
-    "truncatedString": {
-      "type": "object",
-      "description": "Stored in place of a string longer than 200 characters.",
-      "required": ["_truncated"],
-      "additionalProperties": false,
-      "properties": {
-        "_truncated": {
-          "const": true
-        }
-      }
-    },
-    "cappedString": {
-      "oneOf": [
-        {
-          "$ref": "#/definitions/text"
-        },
-        {
-          "$ref": "#/definitions/truncatedString"
-        }
-      ]
-    },
-    "nullableCappedString": {
-      "oneOf": [
-        {
-          "type": "null"
-        },
-        {
-          "$ref": "#/definitions/text"
-        },
-        {
-          "$ref": "#/definitions/truncatedString"
-        }
-      ]
-    },
-    "date": {
-      "type": "string",
-      "format": "date"
-    },
-    "count": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "booleanDistribution": {
-      "type": "object",
-      "description": "How many encounters had each value, counting only encounters where the fact applies; empty when it applies to none. Never a single majority value.",
-      "additionalProperties": false,
-      "properties": {
-        "true": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "false": {
-          "type": "integer",
-          "minimum": 1
-        }
-      }
-    },
-    "keyPaths": {
-      "type": "object",
-      "description": "Stands in for a capability value that is not published verbatim: every key path under it, each as a list of key names from the top. The values themselves are never published.",
-      "required": ["key_paths"],
-      "additionalProperties": false,
-      "properties": {
-        "key_paths": {
-          "type": "array",
-          "items": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/definitions/text"
-            }
-          }
-        }
-      }
-    },
-    "truncatedCapabilities": {
-      "type": "object",
-      "description": "Stored when the capabilities, in the form the probe stores them, exceed 8 KiB. keys lists top-level keys in the order received; a key longer than 200 characters is left out, and the list stops before one more key would take this serialized value over 8 KiB. keys_complete is false when any key was left out.",
-      "required": ["_truncated", "keys", "keys_complete"],
-      "additionalProperties": false,
-      "properties": {
-        "_truncated": {
-          "const": true
-        },
-        "keys": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/text"
-          }
-        },
-        "keys_complete": {
-          "type": "boolean"
-        }
-      }
-    },
-    "capabilities": {
-      "description": "The declared capabilities. The top-level keys the MCP specification defines for clients (roots, sampling, elicitation, tasks) are published as sent; experimental, extensions and any other top-level key are replaced by their key paths. null when the client declared none.",
-      "oneOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "_truncated": false,
-            "roots": {
-              "type": "object"
-            },
-            "sampling": {
-              "type": "object"
-            },
-            "elicitation": {
-              "type": "object"
-            },
-            "tasks": {
-              "type": "object"
-            }
-          },
-          "additionalProperties": {
-            "$ref": "#/definitions/keyPaths"
-          }
-        },
-        {
-          "$ref": "#/definitions/truncatedCapabilities"
-        }
-      ]
-    },
-    "acceptDistribution": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "json_and_sse": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "json_only": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "sse_only": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "neither": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "absent": {
-          "type": "integer",
-          "minimum": 1
-        }
-      }
-    },
-    "conveyedDistribution": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "initialize": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "request_meta": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "protocol_version_header": {
-          "type": "integer",
-          "minimum": 1
-        }
-      }
-    },
-    "transport": {
-      "type": "object",
-      "description": "Per-encounter transport facts as distributions. Each is a presence or match fact; no header value other than the protocol revision is kept.",
-      "required": [
-        "revision_conveyed_by",
-        "session_id_echoed",
-        "initialized_notification_sent",
-        "get_stream_attempted",
-        "delete_sent",
-        "accepts",
-        "origin_header_present",
-        "options_preflight_first"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "revision_conveyed_by": {
-          "$ref": "#/definitions/conveyedDistribution"
-        },
-        "session_id_echoed": {
-          "$ref": "#/definitions/booleanDistribution"
-        },
-        "initialized_notification_sent": {
-          "$ref": "#/definitions/booleanDistribution"
-        },
-        "get_stream_attempted": {
-          "$ref": "#/definitions/booleanDistribution"
-        },
-        "delete_sent": {
-          "$ref": "#/definitions/booleanDistribution"
-        },
-        "accepts": {
-          "$ref": "#/definitions/acceptDistribution"
-        },
-        "origin_header_present": {
-          "$ref": "#/definitions/booleanDistribution"
-        },
-        "options_preflight_first": {
-          "$ref": "#/definitions/booleanDistribution"
-        }
-      }
-    },
-    "methods": {
-      "type": "object",
-      "description": "For each JSON-RPC method, how many requests carried it and how many distinct reporter labels sent it. The per-method reporters count is what corroborates a feature derived from a method, because two labels that send the same shape need not call the same methods. The names are the client requests and notifications that @modelcontextprotocol/core 2.3.1 defines (ClientRequestSchema and ClientNotificationSchema), plus the tasks extension's requests. Any other method is counted under other, so a client cannot put free text in the report through a method name.",
-      "propertyNames": {
-        "enum": [
-          "initialize",
-          "ping",
-          "server/discover",
-          "completion/complete",
-          "logging/setLevel",
-          "prompts/get",
-          "prompts/list",
-          "resources/list",
-          "resources/templates/list",
-          "resources/read",
-          "resources/subscribe",
-          "resources/unsubscribe",
-          "subscriptions/listen",
-          "tools/call",
-          "tools/list",
-          "notifications/cancelled",
-          "notifications/progress",
-          "notifications/initialized",
-          "notifications/roots/list_changed",
-          "tasks/get",
-          "tasks/result",
-          "tasks/list",
-          "tasks/cancel",
-          "other"
-        ]
-      },
-      "additionalProperties": {
-        "type": "object",
-        "required": ["requests", "reporters"],
-        "additionalProperties": false,
-        "properties": {
-          "requests": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reporters": {
-            "$ref": "#/definitions/count"
-          }
-        }
-      }
-    },
-    "shape": {
-      "type": "object",
-      "required": [
-        "shape_id",
-        "clientInfo_name",
-        "clientInfo_suppressed",
-        "clientInfo_version",
-        "clientInfo_title",
-        "protocol_revision",
-        "era",
-        "capabilities",
-        "methods",
-        "transport",
-        "fellBackFromModern",
-        "encounters",
-        "requests",
-        "reporters",
-        "anonymous_encounters",
-        "days_seen",
-        "first_seen",
-        "last_seen"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "shape_id": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{16}$",
-          "description": "First 16 hex characters of the SHA-256 of the shape's published fields as canonical JSON: every field from clientInfo_name to capabilities. A suppressed name is null there, so the id never hashes it."
-        },
-        "clientInfo_name": {
-          "$ref": "#/definitions/nullableCappedString",
-          "description": "null when the client sent no name, or when the name is suppressed."
-        },
-        "clientInfo_suppressed": {
-          "type": "boolean",
-          "description": "true when a name was sent but is withheld, because it is neither on the known-client allowlist nor seen from two distinct reporter labels. A suppressed shape withholds its title too, because a title can repeat the name."
-        },
-        "clientInfo_version": {
-          "$ref": "#/definitions/nullableCappedString",
-          "description": "Kept when the name is suppressed, so each version is still its own shape. null when the client sent none."
-        },
-        "clientInfo_title": {
-          "$ref": "#/definitions/nullableCappedString"
-        },
-        "protocol_revision": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-        },
-        "era": {
-          "enum": ["legacy", "modern"]
-        },
-        "capabilities": {
-          "$ref": "#/definitions/capabilities"
-        },
-        "methods": {
-          "$ref": "#/definitions/methods"
-        },
-        "transport": {
-          "$ref": "#/definitions/transport"
-        },
-        "fellBackFromModern": {
-          "enum": [true, "unknown"],
-          "description": "true when a rejected modern request was followed within 60 seconds by an initialize from the same reporter label; otherwise unknown, never false."
-        },
-        "encounters": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "A legacy session, or one modern request."
-        },
-        "requests": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Every HTTP request in those encounters."
-        },
-        "reporters": {
-          "$ref": "#/definitions/count",
-          "description": "Distinct reporter labels."
-        },
-        "anonymous_encounters": {
-          "$ref": "#/definitions/count"
-        },
-        "days_seen": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "first_seen": {
-          "$ref": "#/definitions/date"
-        },
-        "last_seen": {
-          "$ref": "#/definitions/date"
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "clientInfo_suppressed": {
-                "const": true
-              }
-            },
-            "required": ["clientInfo_suppressed"]
-          },
-          "then": {
-            "properties": {
-              "clientInfo_name": {
-                "type": "null"
-              },
-              "clientInfo_title": {
-                "type": "null"
-              }
-            }
-          }
-        }
-      ]
-    },
-    "clientSummary": {
-      "type": "object",
-      "required": ["clientInfo_name", "reporters", "shape_ids"],
-      "additionalProperties": false,
-      "properties": {
-        "clientInfo_name": {
-          "$ref": "#/definitions/cappedString"
-        },
-        "reporters": {
-          "$ref": "#/definitions/count"
-        },
-        "shape_ids": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{16}$"
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-<!-- schema-sketch:end -->
+| Difference                                                                                                                  | Why                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| A shape has `withheld_key_paths`, a count                                                                                   | A reader has to know when the list of key paths is partial (Brandon's answer 15)                                                |
+| A key path is one key long: `io.modelcontextprotocol/ui`, but not `mimeTypes` below it                                      | A nested key is free text too, and only the extension id can be checked against an allowlist                                    |
+| `clientInfo_name` is never `{"_truncated": true}`                                                                           | Two long names give the same marker, so two labels cannot corroborate one; such a name is suppressed                            |
+| A title or version can be `{"_withheld": true}`                                                                             | A title, or a version that is not short and plain, is published only when two labels sent it (Brandon's answers to question 18) |
+| A string or number inside `roots`, `sampling`, `elicitation` or `tasks` is the name of its type                             | It is free text too (Brandon's answer to question 16)                                                                           |
+| A string a client sent can be empty                                                                                         | The sketch required one character, so a client with an empty version would have made the whole report invalid                   |
+| `transport.options_preflight_first` is gone                                                                                 | The deployed probe answers a preflight without storing it, so it could never fill the field                                     |
+| `transport.accepts` has no `absent` value                                                                                   | The probe stores an absent `Accept` header as `neither` (section 6)                                                             |
+| `initialized_notification_sent`, `get_stream_attempted` and `delete_sent` count only sessions whose id the client sent back | Without the id no other request can be tied to the session, so `false` would claim something the probe did not see              |
+| `protocol_revision` has to be a real date                                                                                   | The sketch's pattern accepted `9999-99-99`                                                                                      |
+| The rule for suppressed shapes is a choice between two shape forms (`oneOf`), not `if`/`then`                               | The generator cannot write `if`/`then`; both reject a suppressed shape that has a name or a title                               |
 
 ## Questions for Brandon
 

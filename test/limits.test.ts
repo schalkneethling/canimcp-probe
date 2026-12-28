@@ -262,6 +262,23 @@ describe("the daily caps", () => {
     expect(harness.store.rows()).toHaveLength(before);
   });
 
+  it("says so in the JSON too, with no command", async () => {
+    const harness = createHarness({ caps: { label: 10, global: 0 }, alert: vi.fn() });
+    const [message] = await messagesOf(await harness.serve(describeObservationCall()));
+    await harness.settle();
+    expect(message).toMatchObject({
+      result: {
+        structuredContent: {
+          storage: {
+            status: "capped",
+            message: "the probe did not store this observation, because a daily cap was reached",
+            deleteCommand: null,
+          },
+        },
+      },
+    });
+  });
+
   it("raises one fixed alert line when the global cap is reached", async () => {
     const alert = vi.fn();
     const harness = createHarness({ caps: { label: 10, global: 1 }, alert });
@@ -276,6 +293,21 @@ describe("the daily caps", () => {
     expect(statuses).toEqual([200, 200, 200]);
     expect(harness.store.rows()).toHaveLength(1);
     expect(alert.mock.calls).toEqual([[GLOBAL_CAP_ALERT]]);
+  });
+
+  it("counts a label the same in the header and in the path", async () => {
+    const { limiter, keys } = stubLimiter(() => false);
+    const harness = createHarness({ caps: { label: 1, global: 10 }, limiterFor: () => limiter });
+    const inPath = await harness.serve(describeObservationCall({ path: "/mcp/r/label-aaaa" }));
+    expect(await toolText(inPath)).not.toContain("Stored: no (daily cap)");
+    const inHeader = await harness.serve(
+      describeObservationCall({ headers: { "Reporter-Label": "label-aaaa" } }),
+    );
+    expect(await toolText(inHeader)).toContain("Stored: no (daily cap)");
+    await harness.settle();
+
+    expect(harness.store.rows()).toHaveLength(1);
+    expect(keys.filter((key) => key === "label:label-aaaa")).toHaveLength(2);
   });
 
   it("logs the alert as one fixed JSON line by default", async () => {

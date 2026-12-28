@@ -42,3 +42,15 @@ export function canonicalJson(root: unknown): string {
   }
   return out.join("");
 }
+
+/**
+ * First 16 hex characters of the SHA-256 of a value as canonical JSON, so key
+ * order never changes the id.
+ */
+export async function canonicalId(value: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(canonicalJson(value));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest).slice(0, 8)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}

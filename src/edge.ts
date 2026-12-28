@@ -6,10 +6,13 @@
 /** Pilot spec, section 4: anything else in the label position is treated as no label. */
 const REPORTER_LABEL = /^[A-Za-z0-9_-]{8,32}$/;
 
+/** The probe's own header. Unlike a label in the path, it is not in the URL Cloudflare records. */
+export const REPORTER_LABEL_HEADER = "Reporter-Label";
+
 /**
  * The request headers a browser client may send, from ADR-0001 evidence 6: the
  * two the SDK checks, the three standard MCP headers it reads, and the session
- * id. The ADR marks the list provisional until it is settled against the MCP
+ * id. Reporter-Label is the probe's own and is not in the ADR. The ADR marks the list provisional until it is settled against the MCP
  * specification's transport section.
  */
 const CORS_ALLOWED_HEADERS = [
@@ -19,6 +22,7 @@ const CORS_ALLOWED_HEADERS = [
   "mcp-method",
   "mcp-name",
   "mcp-session-id",
+  REPORTER_LABEL_HEADER.toLowerCase(),
 ].join(", ");
 
 /** How long a browser may reuse a preflight answer, in seconds. */
@@ -33,9 +37,20 @@ export function routeOf(pathname: string): { label: string | null } | null {
   if (pathname === "/mcp") return { label: null };
   const match = /^\/mcp\/r\/([^/]*)$/.exec(pathname);
   if (match === null) return null;
-  const candidate = match[1] ?? "";
-  return { label: REPORTER_LABEL.test(candidate) ? candidate : null };
+  return { label: validLabel(match[1]) };
 }
+
+/**
+ * The label for a request to one of the MCP paths. The header comes first, as
+ * it is the way the probe recommends; a malformed one counts as absent, so it
+ * never hides a valid label in the path.
+ */
+export function reporterLabelOf(headers: Headers, pathLabel: string | null): string | null {
+  return validLabel(headers.get(REPORTER_LABEL_HEADER)) ?? pathLabel;
+}
+
+const validLabel = (candidate: string | null | undefined): string | null =>
+  candidate != null && REPORTER_LABEL.test(candidate) ? candidate : null;
 
 export function jsonRpcError(
   status: number,

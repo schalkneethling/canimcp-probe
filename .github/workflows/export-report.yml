@@ -1,0 +1,77 @@
+name: Export the observation report
+
+on:
+  schedule:
+    # Mondays, after the daily purge at 03:17 UTC, and off the hour, when
+    # GitHub's queue is longest.
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# A second run waits, so two never push the same branch at once.
+concurrency:
+  group: export-report
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Export
+    # A run started by hand from another branch would build a report with
+    # unreviewed code.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A database at its daily cap for 89 days is over 300 queries, at a few seconds each.
+    timeout-minutes: 60
+    permissions:
+      contents: write # pushes the observation-report branch
+      pull-requests: write # opens its pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No cache, for the same reason as in deploy.yml.
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "26"
+          cache: false
+          run-install: false
+
+      - run: vp install --frozen-lockfile
+
+      # Anyone can read this log. The script prints counts and error codes only.
+      # The token can read D1 and nothing else (docs/runbook.md).
+      - name: Export the report
+        run: node scripts/export-report.ts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # One branch for every run, so an unmerged report is replaced and there is
+      # never more than one pull request. The lease stops the push if the branch
+      # changed after this step read it. Git hooks are for local work and are off
+      # here; CI checks the pull request.
+      - name: Open or update the pull request
+        run: |
+          title="Observation report $(date -u +%F)"
+          git config core.hooksPath /dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create observation-report
+          git add reports/*.json
+          git commit --quiet --message "$title"
+          gh auth setup-git
+          expected="$(git ls-remote origin refs/heads/observation-report | cut -f1)"
+          git push --quiet --force-with-lease="observation-report:$expected" origin observation-report
+          # --head matches a fork's branch of the same name too, so forks are left out.
+          number="$(gh pr list --head observation-report --base main --state open \
+            --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title"
+          else
+            gh pr create --base main --head observation-report --title "$title" \
+              --body-file .github/observation-report-pr.md
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

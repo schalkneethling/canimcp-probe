@@ -26,6 +26,8 @@ export type LocalD1 = {
   rateLimiter: RateLimit;
   /** Runs migrations/0001_init.sql again, outside the migrations table, as a second apply would. */
   executeMigrationFile(): void;
+  /** What `wrangler d1 execute --json` prints for a query, as the report export reads it. */
+  executeJson(sql: string): string;
   dispose(): Promise<void>;
 };
 
@@ -51,6 +53,8 @@ export async function openLocalD1(): Promise<LocalD1> {
     executeMigrationFile: () => {
       wranglerD1(persistTo, ["execute", "DB", "--file", MIGRATION, "--yes"]);
     },
+    executeJson: (sql) =>
+      wranglerD1(persistTo, ["execute", "DB", "--json", "--yes", "--command", sql]),
     dispose: async () => {
       await proxy.dispose();
       rmSync(persistTo, { recursive: true, force: true });

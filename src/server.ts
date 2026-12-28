@@ -1,6 +1,11 @@
 import { createMcpHandler, McpServer, type McpHttpHandler } from "@modelcontextprotocol/server";
 import type { ObservedRequest } from "./observation.ts";
-import { describeObservation, type RowStorage, type ToolTextContext } from "./tool-text.ts";
+import {
+  describeObservation,
+  storageFacts,
+  type RowStorage,
+  type ToolTextContext,
+} from "./tool-text.ts";
 
 const TOOL_NAME = "describe_observation";
 
@@ -21,7 +26,7 @@ export type ToolContext = Omit<ToolTextContext, "storage"> & {
  * requests. The same factory serves both eras, as createMcpHandler asks ("Use
  * ONE factory for both legs", ADR-0001).
  *
- * Errors are reported by class name only, because SDK error messages can embed
+ * Errors are reported by class and code only, because SDK error messages can embed
  * client-supplied strings such as a method name or an Mcp-Name value
  * (ADR-0001, consequence 10).
  */
@@ -40,18 +45,30 @@ export function createSdkHandler(
             "Reports what the probe saw in this request: the protocol revision, the clientInfo and capabilities the client declared, and the header and transport facts it recorded.",
           annotations: { readOnlyHint: true, openWorldHint: false },
         },
-        async () => ({
-          content: [
-            {
-              type: "text",
-              text: describeObservation(observed, { ...context, storage: await storeRow() }),
+        async () => {
+          const outcome = { ...context, storage: await storeRow() };
+          return {
+            content: [{ type: "text", text: describeObservation(observed, outcome) }],
+            // Some clients show this and not the text, so it says how to delete the row too.
+            structuredContent: {
+              ...observed,
+              storage: storageFacts(observed.observationId, outcome),
             },
-          ],
-          structuredContent: { ...observed },
-        }),
+          };
+        },
       );
       return server;
     },
-    { onerror: (error) => console.warn(JSON.stringify({ sdkError: error.name })) },
+    { onerror: (error) => console.warn(sdkErrorLine(error)) },
   );
+}
+
+/**
+ * The log line for an SDK error: its class and JSON-RPC code, never its
+ * message or data. A code that is not a number is dropped, because a string
+ * could carry text a client sent.
+ */
+export function sdkErrorLine(error: Error & { code?: unknown }): string {
+  const code = typeof error.code === "number" ? error.code : null;
+  return JSON.stringify({ sdkError: error.name, code });
 }

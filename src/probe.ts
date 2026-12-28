@@ -5,7 +5,7 @@ import {
   validateOriginHeader,
 } from "@modelcontextprotocol/server";
 import { classificationOf, eraOf } from "./classification.ts";
-import { jsonRpcError, preflightResponse, routeOf, withCors } from "./edge.ts";
+import { jsonRpcError, preflightResponse, reporterLabelOf, routeOf, withCors } from "./edge.ts";
 import { encounterViewOf, type EncounterView } from "./encounter.ts";
 import { answerForget, FORGET_PATH, forgetError } from "./forget.ts";
 import { headerFactsOf } from "./header-facts.ts";
@@ -76,6 +76,7 @@ export function createProbe({
       const route = routeOf(url.pathname);
       const forgetting = url.pathname === FORGET_PATH;
       if (route === null && !forgetting) return jsonRpcError(404, -32601, "Method not found");
+      const reporterLabel = route === null ? null : reporterLabelOf(request.headers, route.label);
       const store = storeFor(env);
 
       const httpMethod = request.method.toUpperCase();
@@ -83,12 +84,7 @@ export function createProbe({
       const originPresent = originHeader !== null && originHeader !== "";
       const originAllowed = validateOriginHeader(originHeader, allowedHostnames(env)).ok;
       const corsOrigin = originPresent && originAllowed ? originHeader : null;
-      const refusal = await refusalOf(
-        limiterFor(env),
-        request.headers,
-        route?.label ?? null,
-        forgetting,
-      );
+      const refusal = await refusalOf(limiterFor(env), request.headers, reporterLabel, forgetting);
       if (refusal !== null) {
         // No row: a limited client gets nothing stored, whatever it sent.
         const { status, code, message, headers } = refusal;
@@ -124,7 +120,7 @@ export function createProbe({
         return {
           observationId: newId(),
           receivedAt,
-          reporterLabel: route.label,
+          reporterLabel,
           httpMethod,
           accept: acceptPreference(request.headers.get("accept")),
           origin: !originPresent ? "absent" : originAllowed ? "accepted" : "rejected",
@@ -329,10 +325,10 @@ type Refusal = { status: number; code: number; message: string; headers?: Record
 /**
  * The refusal for a request the rate limiter stops, or `null` when it may go
  * on. The limiter is keyed on the connecting IP address and, separately, on
- * the reporter label in the path, so neither new labels from one address nor
- * one label from many addresses get past it. The address is read here, handed
- * to the limiter and dropped: it is never stored, logged or put in a response
- * (pilot spec, section 4).
+ * the reporter label, so neither new labels from one address nor one label
+ * from many addresses get past it. The address is read here, handed to the
+ * limiter and dropped: it is never stored, logged or put in a response (pilot
+ * spec, section 4).
  *
  * /forget has its own counter for each address, so a client that is over the
  * limit on the MCP paths does not block its developer's deletion.

@@ -15,7 +15,7 @@ const addFormats = ajvFormats.default;
  */
 export function compileReportValidator() {
   const schema: unknown = JSON.parse(
-    readFileSync(new URL("../../docs/observation-report.schema.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../schema/observation-report.v1.json", import.meta.url), "utf8"),
   );
   const ajv = new Ajv({ allErrors: true, strict: true });
   addFormats(ajv);

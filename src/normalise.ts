@@ -4,7 +4,7 @@ import {
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
-import { canonicalJson } from "./canonical-json.ts";
+import { canonicalId } from "./canonical-json.ts";
 import type {
   AcceptPreference,
   ObservedRequest,
@@ -12,9 +12,8 @@ import type {
   StoredString,
   TruncatedCapabilities,
 } from "./observation.ts";
+import { characterLength, STRING_MAX_CHARACTERS } from "./text-cap.ts";
 
-/** Pilot spec, section 6: every stored string is capped at 200 characters. */
-const STRING_MAX_CHARACTERS = 200;
 /** Pilot spec, section 6: capabilities are capped at 8 KiB of serialised JSON. */
 export const CAPABILITIES_MAX_BYTES = 8 * 1024;
 
@@ -22,11 +21,11 @@ export const CAPABILITIES_MAX_BYTES = 8 * 1024;
  * The client capability keys the MCP specification defines with a fixed shape,
  * from `ClientCapabilitiesSchema` in @modelcontextprotocol/server 2.3.1. The
  * schema also defines `experimental` and `extensions`, but as free-form
- * records, so their values are treated like those of a key it does not define:
- * only their types are stored (issue #32). The schema is not exported, so no
+ * records, so they are treated like a key it does not define: even a boolean
+ * is stored as its type (issue #32). The schema is not exported, so no
  * test compares this list with it: check it again when the SDK is updated.
  */
-const DEFINED_CAPABILITY_KEYS: ReadonlySet<string> = new Set([
+export const DEFINED_CAPABILITY_KEYS: ReadonlySet<string> = new Set([
   "sampling",
   "elicitation",
   "roots",
@@ -35,12 +34,6 @@ const DEFINED_CAPABILITY_KEYS: ReadonlySet<string> = new Set([
 
 const encoder = new TextEncoder();
 const byteLength = (text: string) => encoder.encode(text).length;
-/** Characters counted as code points, so an emoji is one, not the two UTF-16 units `length` counts. */
-function characterLength(text: string): number {
-  let count = 0;
-  for (const _codePoint of text) count += 1;
-  return count;
-}
 
 export function capString(value: unknown): StoredString {
   if (value === undefined || value === null) return null;
@@ -52,10 +45,10 @@ export function capString(value: unknown): StoredString {
 export type StoredCapabilities = Pick<ObservedRequest, "capabilities" | "capabilitiesStoredAs">;
 
 /**
- * Capabilities as the probe stores them (pilot spec, section 6). Under the keys
- * the specification defines, every string is capped at 200 characters, like
- * any other stored string. Under every other key, each value is replaced by its
- * JSON type name, so no free text from those keys is stored. The result is kept
+ * Capabilities as the probe stores them (pilot spec, section 6). Every string
+ * and number is replaced by its JSON type name, so no value holds free text.
+ * Under the keys the specification defines, booleans and nulls are kept; under
+ * every other key they are replaced too. The result is kept
  * whole when its JSON fits in 8 KiB. Over the cap, only the
  * top-level keys are kept, in the order received: a key over 200 characters is
  * left out, and keys are added until one more would take the stored value over
@@ -102,8 +95,9 @@ export function capCapabilities(received: unknown): unknown {
   return storeCapabilities(received).capabilities;
 }
 
-/** Under a defined key: a string capped at 200 characters, any other leaf as sent. */
-const capLeaf = (leaf: unknown): unknown => (typeof leaf === "string" ? capString(leaf) : leaf);
+/** Under a defined key: a boolean or null as sent, a string or number as its type name. */
+const reducedLeaf = (leaf: unknown): unknown =>
+  typeof leaf === "string" || typeof leaf === "number" ? typeof leaf : leaf;
 
 /** Under any other key: the leaf's JSON type name, never its value. */
 const typeOfLeaf = (leaf: unknown): string => (leaf === null ? "null" : typeof leaf);
@@ -119,7 +113,7 @@ function storedFormOf(received: Record<string, unknown>): Record<string, unknown
     defineKey(
       stored,
       key,
-      mapLeaves(child, DEFINED_CAPABILITY_KEYS.has(key) ? capLeaf : typeOfLeaf),
+      mapLeaves(child, DEFINED_CAPABILITY_KEYS.has(key) ? reducedLeaf : typeOfLeaf),
     );
   }
   return stored;
@@ -235,9 +229,9 @@ function clientInfoOf(value: unknown): StoredClientInfo | null {
 }
 
 /**
- * First 16 hex characters of the SHA-256 of the shape as canonical JSON, the
- * same construction as the report's shape id (pilot spec, schema sketch), so
- * key order never changes it.
+ * The id a stored row's shape gets, built like the report's shape id (see
+ * `canonicalId`) but over the stored fields, a withheld name included. It is
+ * never published.
  */
 export async function shapeIdOf(
   shape: Pick<
@@ -245,16 +239,12 @@ export async function shapeIdOf(
     "era" | "protocolRevision" | "clientInfo" | "capabilities" | "capabilitiesStoredAs"
   >,
 ): Promise<string> {
-  const canonical = canonicalJson({
+  return canonicalId({
     era: shape.era,
     protocolRevision: shape.protocolRevision,
     clientInfo: shape.clientInfo,
     capabilities: shapeCapabilities(shape),
   });
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(canonical));
-  return [...new Uint8Array(digest).slice(0, 8)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 /**

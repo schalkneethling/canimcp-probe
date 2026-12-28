@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { routeOf } from "../../src/edge.ts";
+import { REPORTER_LABEL_HEADER, routeOf } from "../../src/edge.ts";
 import { forgetCommand } from "../../src/forget.ts";
 import privacyLists from "../../src/privacy-lists.json" with { type: "json" };
+import { REPORT_SCHEMA_URL } from "../../src/report/schema.ts";
 import { retentionDaysOf } from "../../src/retention.ts";
 
 const PAGES = [
@@ -57,6 +58,24 @@ test("the command on the page makes a label the probe accepts", async ({ page })
   }
 });
 
+test("the page names the header the probe reads, before the URL with the label in it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const header = main.getByText(`${REPORTER_LABEL_HEADER}: <your-label>`, { exact: true });
+  const url = main.getByText(`${await endpointOf(page)}/r/<your-label>`, { exact: true });
+  await expect(header).toBeVisible();
+  const [headerBox, urlBox] = [await header.boundingBox(), await url.boundingBox()];
+  expect(headerBox!.y).toBeLessThan(urlBox!.y);
+  await expect(main).toContainText(/keeps\s+the\s+label\s+out\s+of\s+the\s+URL/);
+
+  await page.goto("/privacy");
+  await expect(page.locator("#cloudflare")).toContainText(
+    /label\s+in\s+the\s+URL\s+is\s+recorded\s+with\s+it,\s+so\s+send\s+yours\s+in\s+the\s+Reporter-Label\s+header/,
+  );
+});
+
 test("the button makes a reporter label from the keyboard", async ({ page }) => {
   await page.goto("/");
   const button = page.getByRole("button", { name: "Make a reporter label" });
@@ -74,6 +93,9 @@ test("the button makes a reporter label from the keyboard", async ({ page }) => 
   await expect(field).toHaveJSProperty("readOnly", true);
   const first = await field.inputValue();
   await expect(status).toContainText(first);
+  await expect(page.getByLabel("Your request header")).toHaveValue(
+    `${REPORTER_LABEL_HEADER}: ${first}`,
+  );
   await expect(page.getByLabel("Your endpoint URL")).toHaveValue(
     `${await endpointOf(page)}/r/${first}`,
   );
@@ -126,11 +148,32 @@ for (const { name, path } of PAGES) {
       expect(await itemsOf(page, "#never-recorded")).toEqual(privacyLists.neverRecorded);
     });
 
+    test("says whose records the never-recorded list covers", async ({ page }) => {
+      await page.goto(path);
+      const main = page.getByRole("main");
+      await expect(
+        main.getByRole("heading", { name: "Never recorded by the probe" }),
+      ).toBeVisible();
+      await expect(main).toContainText(/Cloudflare,[^.]*keeps\s+records\s+of\s+its\s+own/);
+      await main.getByRole("link", { name: /what Cloudflare keeps/i }).click();
+      await expect(page).toHaveURL(/\/privacy#cloudflare$/);
+      await expect(page.locator("#cloudflare")).toBeInViewport();
+    });
+
+    test("counts the backups in how long an observation is kept", async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole("main")).toContainText(
+        /backups\s+can\s+bring\s+(it|one)\s+back\s+for\s+30\s+more\s+days/,
+      );
+    });
+
     test("the pages carry their security headers", async ({ request }) => {
       const headers = (await request.get(path)).headers();
       expect(headers["content-type"]).toContain("text/html");
       expect(headers["content-security-policy"]).toContain("default-src 'none'");
       expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      // Without this, Cloudflare adds its analytics script to the page.
+      expect(headers["cache-control"]).toContain("no-transform");
       expect(headers["x-content-type-options"]).toBe("nosniff");
       expect(headers["referrer-policy"]).toBe("no-referrer");
     });
@@ -159,7 +202,23 @@ test("the privacy notice states retention, backups and publication truthfully", 
   await expect(main).toContainText(/cannot be retracted/);
   await expect(main).toContainText(/persistent pseudonymous identifier/);
   await expect(main).toContainText(
+    /published\s+only\s+if\s+at\s+least\s+two\s+reporter\s+labels\s+sent\s+it/,
+  );
+  await expect(main).toContainText(/client's\s+name,\s+title\s+and\s+version/);
+  await expect(main).toContainText(/version\s+of\s+64\s+characters\s+or\s+fewer/);
+  await expect(main).toContainText(/the\s+name\s+of\s+a\s+known\s+extension/);
+  await expect(main).toContainText(
+    /protocol\s+revision,\s+which\s+is\s+published\s+only\s+if\s+it\s+is\s+a\s+date/,
+  );
+  await expect(main).toContainText(
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
+  );
+  await expect(page.locator("#older-observations")).toContainText(
+    /can\s+still\s+hold\s+strings\s+and\s+numbers/,
+  );
+  // The report export reads rows on a GitHub Actions runner (issue #13).
+  await expect(page.locator("#github")).toContainText(
+    /reads\s+the\s+stored\s+observations,\s+with\s+their\s+reporter\s+labels,\s+on\s+a\s+temporary\s+machine/,
   );
   // The global count survives either deletion, and it can hold a deleted row's id.
   await expect(main).toContainText(
@@ -200,4 +259,11 @@ test("the Worker still answers every other path", async ({ request }) => {
   expect(readFileSync("wrangler.jsonc", "utf8")).toContain(
     '"run_worker_first": ["/mcp", "/mcp/*", "/forget"]',
   );
+});
+
+test("serves the report schema at its $id", async ({ request }) => {
+  const response = await request.get(new URL(REPORT_SCHEMA_URL).pathname);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("application/json");
+  expect(((await response.json()) as { $id: string }).$id).toBe(REPORT_SCHEMA_URL);
 });

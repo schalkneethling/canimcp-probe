@@ -1,0 +1,21 @@
+{
+  "report_version": 1,
+  "generated_at": "2026-12-27T18:23:40.735Z",
+  "observation_window": {
+    "from": "2026-12-23",
+    "to": "2026-12-26"
+  },
+  "producer": {
+    "name": "canimcp-probe",
+    "url": "https://github.com/schalkneethling/canimcp-probe",
+    "commit": "5486f9030a4d46c17d9c025ea54c3e97c2ab3d8b",
+    "environment": "https://canimcp-probe.browser-compat.dev"
+  },
+  "data_statement": {
+    "personal_data_stored": "pseudonymous reporter labels only",
+    "details": "docs/pilot-spec.md, section 6: privacy and retention"
+  },
+  "licence": "CC-BY-4.0",
+  "shapes": [],
+  "clients": []
+}

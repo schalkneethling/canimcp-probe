@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  canonicalJson,
   firstParagraph,
   numberedItems,
   readDoc,
@@ -51,18 +50,18 @@ describe("the privacy section", () => {
     expect(block("Recorded for each observation:")).toEqual([
       "- protocol revision, as sent",
       "- clientInfo name, version and title",
-      "- declared capabilities: values under the keys the MCP specification defines (sampling, elicitation, roots, tasks) as sent, and under every other key only each value's type",
+      "- declared capabilities: their keys as sent, and each value reduced to its type, except true, false and null under the keys the MCP specification defines (sampling, elicitation, roots, tasks)",
       "- header presence and match facts (whether a header was present, and whether it matched the body), never the header value",
       "- the JSON-RPC method",
       "- the HTTP method, and the Accept header reduced to a preference (JSON, SSE, both or neither)",
       "- whether an Origin header was present, and whether the probe accepted it",
       "- the reply: HTTP status, JSON-RPC error code, and the protocol revision the probe negotiated",
       "- the date and time the request arrived",
-      "- an optional reporter label, from the endpoint path",
+      "- an optional reporter label, from the Reporter-Label header or the endpoint path",
       "- a random observation id",
       "- the session id the probe minted, used as the encounter id that joins a legacy session's requests",
-      'Every stored string is capped at 200 characters, including each string under a capability key the MCP specification defines. Over the cap, the stored value is {"_truncated": true}.',
-      'Under experimental, extensions and any other capability key the MCP specification does not define, every value is replaced by its JSON type name ("string", "number", "boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.',
+      'Every stored string is capped at 200 characters. Over the cap, the stored value is {"_truncated": true}.',
+      'Inside capabilities, every string and number is replaced by its JSON type name ("string" or "number"). Under experimental, extensions and any other capability key the MCP specification does not define, true, false and null are replaced too ("boolean" or "null"). Keys, nesting and array lengths are kept. A capability key longer than 200 characters is left out at every depth, because a key is free text too.',
       'Capabilities are capped at 8 KiB. Over the cap, the stored value is {"_truncated": true} plus the list of top-level keys and keys_complete. A key longer than 200 characters is left out, keys are added in the order received until one more would take the serialized value over 8 KiB, and keys_complete is false if any key was left out.',
     ]);
   });
@@ -192,20 +191,6 @@ describe("the questions for Brandon", () => {
         "Recorded data",
         "Hosting",
       ]),
-    );
-  });
-});
-
-describe("the schema sketch", () => {
-  // Compares the parsed JSON, not the text, so either copy can be reformatted on its own.
-  it("is embedded in the spec with the same content as docs/observation-report.schema.json", () => {
-    const match =
-      /<!-- schema-sketch:start -->\s*```json\n([\s\S]*?)\n```\s*<!-- schema-sketch:end -->/.exec(
-        spec,
-      );
-    expect(match).not.toBeNull();
-    expect(canonicalJson(JSON.parse(match![1]!))).toBe(
-      canonicalJson(JSON.parse(readDoc("observation-report.schema.json"))),
     );
   });
 });
