@@ -206,8 +206,13 @@ Then review a pull request by its number:
 gh workflow run dependency-triage.yml --ref main -f pull-request=51
 ```
 
-A second run on the same commit does nothing while the comment is there. To review it again, delete the
-comment first.
+A second run does nothing while the comment is there and neither the commit nor the results of the checks
+have changed since that review. To repeat a review in that case, delete the comment first.
+
+Everyone with write access to this repository can start a review, and can read `SUBQ_API_KEY` with a
+workflow on a branch. On 2026-12-28 only the owner had that access. Before you give it to someone else,
+move the key to an environment that only `main` can use, and change the subject in the Anthropic rule to
+match.
 
 ## Delete rows
 
