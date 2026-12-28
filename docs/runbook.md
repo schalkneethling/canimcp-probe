@@ -185,6 +185,35 @@ pnpm exec wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS rows_sto
 GitHub turns a schedule off after 60 days without activity in the repository. The **Actions** tab then
 offers to turn it back on.
 
+## Review a Dependabot pull request
+
+`.github/workflows/dependency-triage.yml` runs [dependency-triage](https://github.com/schalkneethling/dependency-triage)
+on one Dependabot pull request and posts a comment on it. It starts only by hand, because a review can
+use SubQ and Claude, which cost money: with the default limits at most about $1.31.
+
+Set it up once, as the [guide of the Action](https://github.com/schalkneethling/dependency-triage#setup)
+describes. It needs the secret `SUBQ_API_KEY` and the variables `ANTHROPIC_FEDERATION_RULE_ID`,
+`ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The variables
+hold no secret: Anthropic accepts only a token that GitHub signs for this workflow file on `main`.
+
+The Console did not save the rule without the claim `event_name`, so the rule has it with the value
+`workflow_dispatch`. Change the rule before you give the workflow another trigger, or Anthropic refuses
+the token.
+
+Then review a pull request by its number:
+
+```bash
+gh workflow run dependency-triage.yml --ref main -f pull-request=51
+```
+
+A second run does nothing while the comment is there and neither the commit nor the results of the checks
+have changed since that review. To repeat a review in that case, delete the comment first.
+
+Everyone with write access to this repository can start a review, and can read `SUBQ_API_KEY` with a
+workflow on a branch. On 2026-12-28 only the owner had that access. Before you give it to someone else,
+move the key to an environment that only `main` can use, and change the subject in the Anthropic rule to
+match.
+
 ## Delete rows
 
 A developer deletes their own rows with `/forget`, which needs only the id or the label
@@ -448,5 +477,5 @@ starting storage ran only on a local copy of the probe.
 `test/documentation.test.ts` runs the SQL of these sections against a local database, so a change to the
 tables that breaks one fails the tests.
 
-Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml`
-and `gh workflow enable export-report.yml`. Whoever runs one first updates this section.
+Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml`,
+`gh workflow enable export-report.yml` and `gh workflow run dependency-triage.yml`. Whoever runs one first updates this section.
