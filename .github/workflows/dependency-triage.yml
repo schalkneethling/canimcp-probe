@@ -1,0 +1,50 @@
+# Reviews one Dependabot pull request and posts a comment on it. Keep the name of this file, because
+# the Anthropic federation rule trusts only the workflow file with this path. The setup is in
+# docs/runbook.md. Without it, the comment says that nothing was analyzed.
+name: Dependency triage
+
+# Only by hand for now. Each review can use SubQ and Claude, which cost money.
+on:
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: "The number of the Dependabot pull request to review. Start this from main."
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: dependency-triage
+
+jobs:
+  review:
+    name: Review the update
+    # Skips a run that somebody starts from another branch by mistake. The federation rule is what
+    # keeps other branches away from Claude.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the default branch
+      pull-requests: write # read the pull request, and write the comment
+      actions: read # see whether a workflow still runs, and read the logs of failed jobs
+      checks: read # read the results of checks
+      statuses: read # read the results that other services report
+      id-token: write # prove to Anthropic which workflow asks
+    steps:
+      # The default branch, never the pull request, so that a pull request cannot change its review.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # The Action has no release yet. This is its main branch of 27 December 2026.
+      - uses: schalkneethling/dependency-triage@a91ad10df510da1271cf07a768d15ea448934e3f # main
+        with:
+          pull-request: ${{ inputs.pull-request }}
+          subq-api-key: ${{ secrets.SUBQ_API_KEY }}
+          # These IDs are not secret, and they work only for this workflow file in this repository.
+          anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
