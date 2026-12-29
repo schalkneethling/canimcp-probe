@@ -483,8 +483,8 @@ in the database was left alone. The purge by hand ran too and found nothing to d
 starting storage ran only on a local copy of the probe.
 
 Run on 2026-12-29 by the owner: the comment `/dependency-triage review`, on pull request 53. The review
-ran and posted its report. GitHub refused the reaction, because the job had the wrong permission. The
-corrected permission has not run yet.
+ran and posted its report. GitHub refused the reaction, because the job had the wrong permission. With the
+corrected permission, the comment on pull request 50 got the reaction and the report on the same day.
 
 `test/documentation.test.ts` runs the SQL of these sections against a local database, so a change to the
 tables that breaks one fails the tests.
