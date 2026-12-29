@@ -79,8 +79,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      # The Action has no release yet. This is its main branch of 29 December 2026.
-      - uses: schalkneethling/dependency-triage@52b08124c51206c3a5852a5a0da6b7edc915bef7 # main
+      # A commit of its main branch of 29 December 2026. The comment behind it does not name the branch,
+      # because zizmor fails when the branch has moved on.
+      - uses: schalkneethling/dependency-triage@52b08124c51206c3a5852a5a0da6b7edc915bef7 # no release yet
         with:
           pull-request: ${{ inputs.pull-request }}
           subq-api-key: ${{ secrets.SUBQ_API_KEY }}
