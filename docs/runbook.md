@@ -482,8 +482,12 @@ observation id, by session, by reporter label and by the label of a row. Each de
 in the database was left alone. The purge by hand ran too and found nothing to delete. Stopping and
 starting storage ran only on a local copy of the probe.
 
+Run on 2026-12-29 by the owner: the comment `/dependency-triage review`, on pull request 53. The review
+ran and posted its report. GitHub refused the reaction, because the job had the wrong permission. The
+corrected permission has not run yet.
+
 `test/documentation.test.ts` runs the SQL of these sections against a local database, so a change to the
 tables that breaks one fails the tests.
 
-Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml`,
-`gh workflow enable export-report.yml` and the comment `/dependency-triage review`. Whoever runs one first updates this section.
+Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml` and
+`gh workflow enable export-report.yml`. Whoever runs one first updates this section.
