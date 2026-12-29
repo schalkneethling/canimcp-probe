@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write # start the workflow
-      issues: write # react to the comment
+      pull-requests: write # react to the comment
     steps:
       - name: Start the review if the author can write to this repository
         env:
@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
       # A commit of its main branch of 29 December 2026. The comment behind it does not name the branch,
       # because zizmor fails when the branch has moved on.
-      - uses: schalkneethling/dependency-triage@52b08124c51206c3a5852a5a0da6b7edc915bef7 # no release yet
+      - uses: schalkneethling/dependency-triage@0be596de18f642b21c1df2f946518dbf4474a79f # no release yet
         with:
           pull-request: ${{ inputs.pull-request }}
           subq-api-key: ${{ secrets.SUBQ_API_KEY }}
