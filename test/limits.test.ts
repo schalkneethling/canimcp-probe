@@ -262,6 +262,23 @@ describe("the daily caps", () => {
     expect(harness.store.rows()).toHaveLength(before);
   });
 
+  it("says so in the JSON too, with no command", async () => {
+    const harness = createHarness({ caps: { label: 10, global: 0 }, alert: vi.fn() });
+    const [message] = await messagesOf(await harness.serve(describeObservationCall()));
+    await harness.settle();
+    expect(message).toMatchObject({
+      result: {
+        structuredContent: {
+          storage: {
+            status: "capped",
+            message: "the probe did not store this observation, because a daily cap was reached",
+            deleteCommand: null,
+          },
+        },
+      },
+    });
+  });
+
   it("raises one fixed alert line when the global cap is reached", async () => {
     const alert = vi.fn();
     const harness = createHarness({ caps: { label: 10, global: 1 }, alert });

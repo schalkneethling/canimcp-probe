@@ -82,13 +82,16 @@ describe("failures inside the probe", () => {
       },
     });
     const response = await harness.serve(describeObservationCall());
-    const [message] = (await messagesOf(response)) as [{ result: { content: { text: string }[] } }];
+    const [message] = (await messagesOf(response)) as [
+      { result: { content: { text: string }[]; structuredContent: Record<string, unknown> } },
+    ];
     await harness.settle();
 
     expect(response.status).toBe(200);
     expect(message.result.content[0]?.text.split("\n")).toContain(
       "Retention: the probe could not confirm that it stored this observation; if it did, it deletes it after 90 days",
     );
+    expect(message.result.structuredContent["storage"]).toMatchObject({ status: "failed" });
     expect(adds).toBe(1);
     warn.mockRestore();
   });
@@ -152,7 +155,7 @@ describe("failures inside the probe", () => {
     const messages = (await messagesOf(response)) as {
       id: number;
       error?: { code: number };
-      result?: { content: { text: string }[] };
+      result?: { content: { text: string }[]; structuredContent: Record<string, unknown> };
     }[];
     await harness.settle();
 
@@ -160,7 +163,10 @@ describe("failures inside the probe", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.classification).toEqual({ kind: "legacy", reason: "batch" });
     expect(rows[0]?.reply.errorCode).toBe(messages[0]?.error?.code ?? null);
-    const text = messages.find((message) => message.id === 1)?.result?.content[0]?.text ?? "";
+    expect(rows[0]).not.toHaveProperty("storage");
+    const result = messages.find((message) => message.id === 1)?.result;
+    expect(result?.structuredContent["storage"]).toMatchObject({ status: "after-reply" });
+    const text = result?.content[0]?.text ?? "";
     expect(text.split("\n")).toContain(
       "Retention: the probe stores this observation after it replies, unless the write fails or a daily cap refuses it; if it is stored, it deletes it after 90 days. If the command below answers 404, run it again after a few seconds",
     );

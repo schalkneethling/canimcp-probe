@@ -34,7 +34,13 @@ const truncatedString = z.strictObject({ _truncated: z.literal(true) }).meta({
   description: "Stands in for a string longer than 200 characters.",
 });
 
-const cappedString = z.union([z.null(), text, truncatedString]).meta({
+const withheldString = z.strictObject({ _withheld: z.literal(true) }).meta({
+  id: "withheldString",
+  description:
+    "Stands in for a string the client sent that is not published, because fewer than two distinct reporter labels sent it. Two such strings can differ.",
+});
+
+const cappedString = z.union([z.null(), text, truncatedString, withheldString]).meta({
   id: "cappedString",
   description: "null when the client did not send the string.",
 });
@@ -75,7 +81,31 @@ const truncatedCapabilities = z
       "Stands in for capabilities over 8 KiB in the form the probe stores them. keys lists top-level keys, sorted. keys_complete is false when any key was left out, because it was too long, did not fit or is withheld. It says nothing about the keys below extensions or experimental, which are not kept.",
   });
 
-const definedCapability = z.record(z.string(), z.unknown()).optional();
+type ReducedValue =
+  | boolean
+  | null
+  | "string"
+  | "number"
+  | ReducedValue[]
+  | { [key: string]: ReducedValue };
+
+const reducedValue: z.ZodType<ReducedValue> = z
+  .lazy(() =>
+    z.union([
+      z.boolean(),
+      z.null(),
+      z.enum(["string", "number"]),
+      z.array(reducedValue),
+      z.record(z.string(), reducedValue),
+    ]),
+  )
+  .meta({
+    id: "reducedValue",
+    description:
+      'A value inside a capability the MCP specification defines. true, false and null are published as sent. A string or a number is replaced by the name of its type, "string" or "number".',
+  });
+
+const definedCapability = z.record(z.string(), reducedValue).optional();
 
 const capabilities = z
   .union([
@@ -94,7 +124,7 @@ const capabilities = z
   .meta({
     id: "capabilities",
     description:
-      "The declared capabilities. The top-level keys the MCP specification defines with a fixed shape (roots, sampling, elicitation, tasks) are published as sent, with their keys sorted. experimental, extensions and any other key are published without their values, as key paths. A key the specification does not define is itself published only if at least two distinct reporter labels sent it. null when the client sent no capabilities.",
+      "The declared capabilities. The top-level keys the MCP specification defines with a fixed shape (roots, sampling, elicitation, tasks) are published with their nesting, their keys sorted, and each string or number replaced by the name of its type. A key nested in them is published only if any published revision of the specification names it there, or at least two distinct reporter labels sent it there; otherwise it is left out with everything below it, the object it was in gets _withheld: true, and withheld_key_paths counts it. So an object without _withheld is published with every key the probe stored, and {} means the client sent it empty, apart from keys over 200 characters. experimental, extensions and any other key are published without their values, as key paths. A key the specification does not define is itself published only if at least two distinct reporter labels sent it. null when the client sent no capabilities.",
   });
 
 /**
@@ -189,13 +219,13 @@ export const protocolRevision = z.iso
 
 const shapeFields = {
   clientInfo_version: cappedString.describe(
-    "Kept when the name is suppressed, so each version is still its own shape. null when the client sent no version.",
+    "Published when it has 64 characters or fewer and uses only ASCII letters, digits and . + _ -, or when at least two distinct reporter labels sent it, whether or not the name is suppressed. Otherwise it is withheld, and one shape can then cover several versions. null when the client sent no version.",
   ),
   protocol_revision: protocolRevision,
   era: z.enum(["legacy", "modern"]),
   capabilities,
   withheld_key_paths: count.describe(
-    "How many distinct capability keys this shape's encounters sent that the report withholds, because each is neither a known extension id nor seen from two distinct reporter labels. Above 0, the published key paths are a partial list. It covers only keys the probe stored: not a key over 200 characters, and not a key below extensions or experimental when the capabilities are a truncated key list. Not part of the shape id.",
+    "How many distinct capability keys this shape's encounters sent that the report withholds, because no rule publishes them: each was sent by fewer than two distinct reporter labels, and is neither a known extension id nor a key the MCP specification names in that place. A top-level key named _truncated or __proto__ is always withheld. A key below a withheld key is not counted again. Above 0, the published keys are a partial list. It covers only keys the probe stored: not a key over 200 characters, and not a key below extensions or experimental when the capabilities are a truncated key list. Not part of the shape id.",
   ),
   methods,
   transport,
@@ -231,7 +261,9 @@ const shape = z
       shape_id: shapeId,
       clientInfo_name: text.nullable().describe("null when the client sent no name."),
       clientInfo_suppressed: z.literal(false),
-      clientInfo_title: cappedString,
+      clientInfo_title: cappedString.describe(
+        "Published only if at least two distinct reporter labels sent it, even for a known client, and only with a name. null when the client sent no title, and in a suppressed shape.",
+      ),
       ...shapeFields,
     }),
   ])
