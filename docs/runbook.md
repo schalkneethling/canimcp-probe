@@ -188,19 +188,27 @@ offers to turn it back on.
 ## Review a Dependabot pull request
 
 `.github/workflows/dependency-triage.yml` runs [dependency-triage](https://github.com/schalkneethling/dependency-triage)
-on one Dependabot pull request and posts a comment on it. It starts only by hand, because a review can
-use SubQ and Claude, which cost money: with the default limits at most about $1.31.
+on one Dependabot pull request and posts a comment on it. It starts only when somebody asks for it,
+because a review can use SubQ and Claude, which cost money: with the default limits at most about $1.31.
 
 Set it up once, as the [guide of the Action](https://github.com/schalkneethling/dependency-triage#setup)
 describes. It needs the secret `SUBQ_API_KEY` and the variables `ANTHROPIC_FEDERATION_RULE_ID`,
 `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The variables
 hold no secret: Anthropic accepts only a token that GitHub signs for this workflow file on `main`.
 
-The Console did not save the rule without the claim `event_name`, so the rule has it with the value
-`workflow_dispatch`. Change the rule before you give the workflow another trigger, or Anthropic refuses
-the token.
+The same Anthropic rule serves several repositories. Its condition lists the ID of each one. The Console
+did not save the rule without the claim `event_name`, so the rule has it with the value
+`workflow_dispatch`. A comment therefore starts that event instead of the review itself. Change the rule
+before you let another event start the review, or Anthropic refuses the token.
 
-Then review a pull request by its number:
+To review a pull request, write this comment on it, at the start of the comment:
+
+```text
+/dependency-triage review
+```
+
+A reaction with two eyes shows that the run was started. You can also start it with the number of the
+pull request:
 
 ```bash
 gh workflow run dependency-triage.yml --ref main -f pull-request=51
@@ -211,8 +219,8 @@ have changed since that review. To repeat a review in that case, delete the comm
 
 Everyone with write access to this repository can start a review, and can read `SUBQ_API_KEY` with a
 workflow on a branch. On 2026-12-28 only the owner had that access. Before you give it to someone else,
-move the key to an environment that only `main` can use, and change the subject in the Anthropic rule to
-match.
+move the key to an environment that only `main` can use. The subject in the Anthropic rule already covers
+that, because it ends in a `*` after the name of the owner.
 
 ## Delete rows
 
@@ -478,4 +486,4 @@ starting storage ran only on a local copy of the probe.
 tables that breaks one fails the tests.
 
 Not run yet: `rollback`, `secret put`, `triggers deploy`, `gh run cancel`, `gh workflow disable export-report.yml`,
-`gh workflow enable export-report.yml` and `gh workflow run dependency-triage.yml`. Whoever runs one first updates this section.
+`gh workflow enable export-report.yml` and the comment `/dependency-triage review`. Whoever runs one first updates this section.
