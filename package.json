@@ -44,7 +44,7 @@
     "stylelint-order": "^9.0.0",
     "stylelint-plugin-logical-css": "^2.1.1",
     "stylelint-plugin-use-baseline": "^1.5.0",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "varlock": "^1.26.0",
     "vite-plus": "catalog:",
     "wrangler": "4.172.1",
