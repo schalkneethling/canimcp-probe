@@ -63,8 +63,8 @@ test("the page names the header the probe reads, before the URL with the label i
 }) => {
   await page.goto("/");
   const main = page.getByRole("main");
-  const header = main.getByText(`${REPORTER_LABEL_HEADER}: YOUR_LABEL`, { exact: true });
-  const url = main.getByText(`${await endpointOf(page)}/r/YOUR_LABEL`, { exact: true });
+  const header = main.getByText(`${REPORTER_LABEL_HEADER}: <your-label>`, { exact: true });
+  const url = main.getByText(`${await endpointOf(page)}/r/<your-label>`, { exact: true });
   await expect(header).toBeVisible();
   const [headerBox, urlBox] = [await header.boundingBox(), await url.boundingBox()];
   expect(headerBox!.y).toBeLessThan(urlBox!.y);
@@ -201,12 +201,20 @@ test("the privacy notice states retention, backups and publication truthfully", 
   await expect(main).toContainText(/Time Travel[^.]*30 days/);
   await expect(main).toContainText(/cannot be retracted/);
   await expect(main).toContainText(/persistent pseudonymous identifier/);
-  await expect(main).toContainText(/name\s+and\s+title\s+are\s+published\s+only\s+if/);
   await expect(main).toContainText(
-    /name\s+of\s+an\s+extension[^.]*published\s+only\s+if\s+it\s+is\s+a\s+known\s+extension,\s+or\s+if\s+at\s+least\s+two\s+reporter\s+labels\s+sent\s+it/,
+    /published\s+only\s+if\s+at\s+least\s+two\s+reporter\s+labels\s+sent\s+it/,
+  );
+  await expect(main).toContainText(/client's\s+name,\s+title\s+and\s+version/);
+  await expect(main).toContainText(/version\s+of\s+64\s+characters\s+or\s+fewer/);
+  await expect(main).toContainText(/the\s+name\s+of\s+a\s+known\s+extension/);
+  await expect(main).toContainText(
+    /protocol\s+revision,\s+which\s+is\s+published\s+only\s+if\s+it\s+is\s+a\s+date/,
   );
   await expect(main).toContainText(
     /Without\s+a\s+label\s+you\s+can\s+delete\s+only\s+the\s+observations\s+whose\s+id/,
+  );
+  await expect(page.locator("#older-observations")).toContainText(
+    /can\s+still\s+hold\s+strings\s+and\s+numbers/,
   );
   // The report export reads rows on a GitHub Actions runner (issue #13).
   await expect(page.locator("#github")).toContainText(

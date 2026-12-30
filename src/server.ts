@@ -1,6 +1,11 @@
 import { createMcpHandler, McpServer, type McpHttpHandler } from "@modelcontextprotocol/server";
 import type { ObservedRequest } from "./observation.ts";
-import { describeObservation, type RowStorage, type ToolTextContext } from "./tool-text.ts";
+import {
+  describeObservation,
+  storageFacts,
+  type RowStorage,
+  type ToolTextContext,
+} from "./tool-text.ts";
 
 const TOOL_NAME = "describe_observation";
 
@@ -40,15 +45,17 @@ export function createSdkHandler(
             "Reports what the probe saw in this request: the protocol revision, the clientInfo and capabilities the client declared, and the header and transport facts it recorded.",
           annotations: { readOnlyHint: true, openWorldHint: false },
         },
-        async () => ({
-          content: [
-            {
-              type: "text",
-              text: describeObservation(observed, { ...context, storage: await storeRow() }),
+        async () => {
+          const outcome = { ...context, storage: await storeRow() };
+          return {
+            content: [{ type: "text", text: describeObservation(observed, outcome) }],
+            // Some clients show this and not the text, so it says how to delete the row too.
+            structuredContent: {
+              ...observed,
+              storage: storageFacts(observed.observationId, outcome),
             },
-          ],
-          structuredContent: { ...observed },
-        }),
+          };
+        },
       );
       return server;
     },

@@ -32,8 +32,8 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@schalkneethling/stylelint-plugin-css-property-type-validator": "0.1.0-beta.1",
-    "@stryker-mutator/core": "^10.1.1",
-    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
     "@types/node": "26.6.11",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
@@ -44,10 +44,10 @@
     "stylelint-order": "^9.0.0",
     "stylelint-plugin-logical-css": "^2.1.1",
     "stylelint-plugin-use-baseline": "^1.5.0",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "varlock": "^1.26.0",
     "vite-plus": "catalog:",
-    "wrangler": "4.172.1",
+    "wrangler": "4.177.0",
     "zod": "4.6.7"
   },
   "devEngines": {

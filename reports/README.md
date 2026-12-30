@@ -19,10 +19,11 @@ A report appears here after a maintainer merges the pull request that
   declared. A report records declarations and requests. It does not show that a feature works.
 - **Reporters.** `reporters` counts distinct reporter labels, which people choose themselves. Two
   labels can belong to one person, so the count is evidence, not proof, of two people.
-- **What is withheld.** A client's name and title are published only if canimcp lists the client or
-  at least two labels sent the name. The same goes for the name of an extension, or of any other
-  capability the MCP specification does not define. The
-  [pilot spec](../docs/pilot-spec.md) gives the full rules in sections 5 and 6.
+- **What is withheld.** A client's name, title or version, or the name of a capability or of a key
+  inside one, is published if at least two labels sent it. One label is enough for a name canimcp
+  lists, a short and plain version, a known extension, and a key the MCP specification names. A string
+  or number inside a capability is replaced by its type. The [pilot spec](../docs/pilot-spec.md) gives
+  the full rules in sections 5 and 6.
 - **Personal data.** Every report carries the data statement
   `personal_data_stored: 'pseudonymous reporter labels only'`. It describes the probe's database. The
   labels themselves are never in a report.

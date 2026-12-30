@@ -69,6 +69,22 @@ describe("describe_observation", () => {
     });
   });
 
+  it("gives the storage outcome and the deletion command as JSON too", async () => {
+    // Claude Code shows the JSON and not the text.
+    const harness = createHarness();
+    const response = await harness.serve(describeObservationCall());
+    const [message] = (await messagesOf(response)) as [ToolResult];
+    await harness.settle();
+
+    const [row] = harness.store.rows();
+    expect(message.result.structuredContent["storage"]).toEqual({
+      status: "stored",
+      message: "the probe stored this observation, and deletes it after 90 days",
+      deleteCommand: `curl -i 'https://probe.example.test/forget' -H 'Content-Type: application/json' -d '{"observation_id":"${row?.observationId}"}'`,
+    });
+    expect(row).not.toHaveProperty("storage");
+  });
+
   it("shows a type name, never the string a client put under extensions", async () => {
     const secret = "/Users/alice/acme-billing";
     const harness = createHarness();
