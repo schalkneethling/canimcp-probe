@@ -204,7 +204,7 @@ before you let another event start the review, or Anthropic refuses the token.
 To review a pull request, write this comment on it, at the start of the comment:
 
 ```text
-/dependency-triage review
+dependency-triage review
 ```
 
 A reaction with two eyes shows that the run was started. You can also start it with the number of the
